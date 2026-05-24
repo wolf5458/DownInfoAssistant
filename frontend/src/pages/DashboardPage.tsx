@@ -577,9 +577,20 @@ export function DashboardPage() {
           return true;
         });
 
+        // 排序：有涨跌幅的数据优先，然后按涨跌幅绝对值降序
+        const sortedEntries = [...filteredEntries].sort((a, b) => {
+          const aChange = Math.abs(a.change || 0);
+          const bChange = Math.abs(b.change || 0);
+          // 有涨跌幅的排前面
+          if (aChange > 0 && bChange === 0) return -1;
+          if (aChange === 0 && bChange > 0) return 1;
+          // 都有涨跌幅，按绝对值降序
+          return bChange - aChange;
+        });
+
         // 限制展示 15 行
-        const displayEntries = filteredEntries.slice(0, 15);
-        const hasMore = filteredEntries.length > 15;
+        const displayEntries = sortedEntries.slice(0, 15);
+        const hasMore = sortedEntries.length > 15;
 
         return displayEntries.length > 0 ? (
           <div className="space-y-3">
