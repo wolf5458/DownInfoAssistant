@@ -6,7 +6,7 @@ import { NewsCard } from '../components/news';
 import { TrendChart } from '../components/charts';
 import { useFilterStore } from '../stores';
 import {
-  localDataApi,
+  priceApi,
   FEATHER_TYPE_NAMES,
   STANDARD_NAMES,
   type UnifiedPriceEntry,
@@ -62,8 +62,8 @@ export function DashboardPage() {
     async function loadPriceData() {
       setLoading(true);
       try {
-        // 从本地数据加载统一格式
-        const result = await localDataApi.loadLatestPriceData();
+        // 从后端 API 加载数据
+        const result = await priceApi.getLatest();
         if (result) {
           setPriceDate(result.date);
           setDataSources(result.sources || []);
@@ -240,7 +240,7 @@ export function DashboardPage() {
   // 加载趋势数据
   async function loadTrendData(featherType: string, spec: number, days: number) {
     try {
-      const trend = await localDataApi.loadTrend('FB', featherType, spec, days);
+      const trend = await priceApi.getTrend('FB', featherType, spec, days);
       if (trend.length > 0) {
         setTrendData(trend.map(t => ({ date: t.date, price: t.unitPrice })));
       } else {

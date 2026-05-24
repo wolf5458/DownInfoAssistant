@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Chip } from '../components/price';
 import { NewsCard } from '../components/news';
-import { localDataApi } from '../services/api';
+import { newsApi } from '../services/api';
 
 const categories = ['全部', '行业动态', '市场分析', '科技前沿', '政策法规', '品牌资讯'];
 
@@ -29,7 +29,7 @@ export function NewsPage() {
     async function loadNews() {
       setLoading(true);
       try {
-        const result = await localDataApi.loadNews();
+        const result = await newsApi.getList({ limit: 100 });
         // 转换 publishedAt 为 date (NewsCard 需要 date 字段)
         const items = result.items.map((n: NewsItem) => ({
           ...n,

@@ -88,7 +88,7 @@ export function Sidebar() {
   useEffect(() => {
     async function loadNewsCount() {
       try {
-        const result = await import('../../services/api').then(m => m.localDataApi.loadNews());
+        const result = await import('../../services/api').then(m => m.newsApi.getList({ limit: 100 }));
         setNewsItems(result.items);
       } catch {
         // 静默失败

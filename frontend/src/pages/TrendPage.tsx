@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { TrendChart } from '../components/charts';
 import { Chip } from '../components/price';
-import { localDataApi } from '../services/api';
+import { priceApi } from '../services/api';
 
 // 品类名称到代码的映射
 const categoryCodeMap: Record<string, string> = {
@@ -70,10 +70,10 @@ export function TrendPage() {
     async function loadTrendData() {
       setLoading(true);
       try {
-        // 使用 localDataApi.loadTrend 加载趋势数据
+        // 使用 priceApi.getTrend 加载趋势数据
         const featherType = categoryCodeMap[category] || 'WD';
         const standardCode = standardCodeMap[standard] || 'FB';
-        const data = await localDataApi.loadTrend(standardCode, featherType, spec, period);
+        const data = await priceApi.getTrend(standardCode, featherType, spec, period);
 
         if (data.length > 0) {
           setTrendData(data.map(d => ({ date: d.date, price: d.unitPrice })));

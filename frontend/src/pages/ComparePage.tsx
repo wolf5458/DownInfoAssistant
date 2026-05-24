@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CompareChart } from '../components/charts';
 import { Chip } from '../components/price';
-import { localDataApi, generateSku } from '../services/api';
+import { priceApi, generateSku } from '../services/api';
 
 interface CompareItem {
   id: string;
@@ -49,44 +49,22 @@ export function ComparePage() {
     async function loadCompareData() {
       setLoading(true);
       try {
-        const knownDates = [
-          '2026-05-24', '2026-05-23', '2026-05-22', '2026-05-21', '2026-05-20', '2026-05-19',
-          '2026-05-18', '2026-05-17', '2026-05-16', '2026-05-15', '2026-05-12',
-          '2026-05-10', '2026-05-08', '2026-05-05', '2026-04-28', '2026-04-25',
-          '2026-04-20', '2026-03-23', '2026-03-20', '2026-03-13', '2026-03-12',
-        ];
-
         const enabledItems = items.filter(item => item.enabled);
+        const skus = enabledItems.map(item => generateSku(item.standardCode, item.category, item.spec));
+
+        // 使用 priceApi.getCompare 获取对比数据
+        const compareData = await priceApi.getCompare(skus, 30);
+
         const data: { name: string; values: number[]; dates: string[] }[] = [];
-        const validDates: string[] = [];
 
-        // 收集所有日期的数据
-        for (const dateStr of knownDates) {
-          const fileData = await localDataApi.loadPriceData(dateStr);
-          if (fileData && Object.keys(fileData.entries).length > 0) {
-            validDates.push(dateStr);
-          }
-        }
-
-        // 为每个启用的品种收集价格数据
         for (const item of enabledItems) {
-          const values: number[] = [];
-
-          for (const dateStr of validDates) {
-            const fileData = await localDataApi.loadPriceData(dateStr);
-            if (fileData) {
-              const sku = generateSku(item.standardCode, item.category, item.spec);
-              const entry = fileData.entries[sku];
-              if (entry) {
-                // 优先使用 ourPrice
-                values.push(entry.ourPrice || entry.unitPrice || 0);
-              } else {
-                values.push(0);
-              }
-            }
-          }
-
-          data.push({ name: item.name, values, dates: validDates });
+          const sku = generateSku(item.standardCode, item.category, item.spec);
+          const itemData = compareData[sku] || [];
+          data.push({
+            name: item.name,
+            values: itemData.map(d => d.unitPrice),
+            dates: itemData.map(d => d.date),
+          });
         }
 
         // 设置数据（可能为空）

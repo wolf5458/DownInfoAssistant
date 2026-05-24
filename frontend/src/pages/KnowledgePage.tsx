@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Chip } from '../components/price';
-import { localDataApi } from '../services/api';
+import { knowledgeApi } from '../services/api';
 
 interface KnowledgeItem {
   id: string;
@@ -35,7 +35,7 @@ export function KnowledgePage() {
     async function loadKnowledge() {
       setLoading(true);
       try {
-        const items = await localDataApi.loadKnowledge();
+        const items = await knowledgeApi.getList({ limit: 100 });
         setKnowledge(items);
       } catch (error) {
         console.error('加载知识数据失败:', error);
