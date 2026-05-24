@@ -1,8 +1,9 @@
 // API 服务层 — 对接后端统一价格数据和 TrendRadar 新闻
-
 import type { NewsItem } from '../types';
 
-const API_BASE = import.meta.env.VITE_API_BASE || '';
+// 开发环境：空字符串 + vite 代理 → localhost:5182
+// 生产环境：构建时注入 VITE_API_BASE，或默认使用相对路径（前后端同域部署）
+const API_BASE = import.meta.env.VITE_API_BASE ?? '';
 
 // ═══════════════════════════════════════════════════
 // 常量映射
