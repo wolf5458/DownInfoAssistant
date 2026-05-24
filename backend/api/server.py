@@ -319,34 +319,30 @@ async def get_price_trend(
     specification: int = Query(default=90, description="含绒量: 95, 90, 85, 80, 70, 60, 50"),
     days: int = Query(default=30, description="天数", ge=7, le=365)
 ):
-    """获取价格趋势数据"""
-    if not DATA_DIR.exists():
+    """获取价格趋势数据（从 SQLite）"""
+    try:
+        from database import get_available_dates, get_prices_by_date
+
+        dates = get_available_dates(limit=days)
+        sku = f"{standard}-{feather_type}-{specification}"
+        trend_data = []
+
+        for date_str in dates:
+            prices = get_prices_by_date(date_str)
+            for p in prices:
+                if p['sku'] == sku:
+                    trend_data.append({
+                        "date": date_str,
+                        "price": p.get('unit_price', 0) * 10,  # 万元/吨
+                        "unitPrice": p.get('unit_price', 0),
+                        "change": p.get('fluctuation', 0)
+                    })
+                    break
+
+        return list(reversed(trend_data))
+    except Exception as e:
+        print(f"获取趋势数据失败: {e}")
         return []
-
-    json_files = sorted(
-        [f for f in DATA_DIR.glob("*.json") if not f.stem.endswith("_simple")],
-        reverse=True
-    )[:days]
-
-    sku = f"{standard}-{feather_type}-{specification}"
-    trend_data = []
-
-    for file_path in json_files:
-        data = load_simple_data(file_path.stem) or load_unified_data(file_path.stem)
-        if not data:
-            continue
-
-        entries = data.get("entries", {})
-        if sku in entries:
-            entry = entries[sku]
-            trend_data.append({
-                "date": file_path.stem,
-                "price": entry.get("price", 0),
-                "unitPrice": entry.get("unitPrice", 0),
-                "change": entry.get("sevenDayFluctuation", 0)
-            })
-
-    return list(reversed(trend_data))
 
 
 @app.get("/api/prices/compare")
@@ -354,38 +350,35 @@ async def get_price_compare(
     skus: str = Query(default="FB-WD-90,FB-WG-90", description="SKU列表，逗号分隔"),
     days: int = Query(default=30, description="天数", ge=7, le=365)
 ):
-    """获取多个 SKU 的对比数据"""
-    if not DATA_DIR.exists():
-        return {}
+    """获取多个 SKU 的对比数据（从 SQLite）"""
+    try:
+        from database import get_available_dates, get_prices_by_date
 
-    json_files = sorted(
-        [f for f in DATA_DIR.glob("*.json") if not f.stem.endswith("_simple")],
-        reverse=True
-    )[:days]
+        dates = get_available_dates(limit=days)
+        sku_list = [s.strip() for s in skus.split(",")]
+        compare_data = {sku: [] for sku in sku_list}
 
-    sku_list = [s.strip() for s in skus.split(",")]
-    compare_data = {sku: [] for sku in sku_list}
+        for date_str in dates:
+            prices = get_prices_by_date(date_str)
+            prices_by_sku = {p['sku']: p for p in prices}
 
-    for file_path in json_files:
-        data = load_simple_data(file_path.stem) or load_unified_data(file_path.stem)
-        if not data:
-            continue
+            for sku in sku_list:
+                if sku in prices_by_sku:
+                    p = prices_by_sku[sku]
+                    compare_data[sku].append({
+                        "date": date_str,
+                        "price": p.get('unit_price', 0) * 10,
+                        "unitPrice": p.get('unit_price', 0)
+                    })
 
-        entries = data.get("entries", {})
+        # 反转每个 SKU 的数据（按时间正序）
         for sku in sku_list:
-            if sku in entries:
-                entry = entries[sku]
-                compare_data[sku].append({
-                    "date": file_path.stem,
-                    "price": entry.get("price", 0),
-                    "unitPrice": entry.get("unitPrice", 0)
-                })
+            compare_data[sku] = list(reversed(compare_data[sku]))
 
-    # 反转每个 SKU 的数据
-    for sku in sku_list:
-        compare_data[sku] = list(reversed(compare_data[sku]))
-
-    return compare_data
+        return compare_data
+    except Exception as e:
+        print(f"获取对比数据失败: {e}")
+        return {}
 
 
 @app.get("/api/prices/dates")

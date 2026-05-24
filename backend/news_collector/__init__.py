@@ -192,12 +192,47 @@ def fetch_cfd_news() -> List[Dict]:
                 if href.startswith("/"):
                     href = base_url + href
 
+                # 尝试获取文章详情页的发布日期
+                published_at = None
+                try:
+                    detail_resp = client.get(href, timeout=10)
+                    detail_soup = BeautifulSoup(detail_resp.text, "html.parser")
+                    # 查找日期元素（常见格式：2026-05-20 或 2026年5月20日）
+                    date_text = None
+                    for elem in detail_soup.select(".date, .time, .info, .meta"):
+                        text = elem.get_text()
+                        # 匹配 YYYY-MM-DD 或 YYYY年MM月DD日
+                        import re
+                        match = re.search(r'(\d{4}[-年]\d{1,2}[-月]\d{1,2})', text)
+                        if match:
+                            date_text = match.group(1).replace('年', '-').replace('月', '-').rstrip('日')
+                            break
+                    if date_text:
+                        # 标准化日期格式
+                        from datetime import datetime
+                        try:
+                            # 尝试解析各种格式
+                            for fmt in ['%Y-%m-%d', '%Y-%m-%d', '%Y/%m/%d']:
+                                try:
+                                    published_at = datetime.strptime(date_text, fmt).strftime('%Y-%m-%d')
+                                    break
+                                except:
+                                    pass
+                        except:
+                            pass
+                except:
+                    pass
+
+                # 如果没有获取到日期，使用当前日期
+                if not published_at:
+                    published_at = datetime.now().strftime("%Y-%m-%d")
+
                 news_list.append({
                     "title": title,
                     "source": "中国羽绒信息网",
                     "source_id": "cfd",
                     "url": href,
-                    "published_at": datetime.now().strftime("%Y-%m-%d"),
+                    "published_at": published_at,
                 })
 
         print(f"[CFD] 获取 {len(news_list)} 条新闻")
