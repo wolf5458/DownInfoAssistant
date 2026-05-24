@@ -266,26 +266,6 @@ async def get_latest_prices():
     }
 
 
-@app.get("/api/prices/{date}")
-async def get_prices_by_date(date: str):
-    """获取指定日期的价格数据"""
-    try:
-        datetime.strptime(date, "%Y-%m-%d")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="日期格式错误，应为 YYYY-MM-DD")
-
-    data = load_simple_data(date) or load_unified_data(date)
-    if not data:
-        raise HTTPException(status_code=404, detail=f"未找到 {date} 的价格数据")
-
-    return {
-        "date": date,
-        "sources": data.get("sources", []),
-        "quality": data.get("quality", {}),
-        "entries": data.get("entries", {})
-    }
-
-
 @app.get("/api/prices/snapshot")
 async def get_price_snapshot():
     """获取价格快照（首页卡片展示）"""
@@ -414,6 +394,26 @@ async def get_available_dates():
     return {
         "dates": get_all_price_dates(),
         "latest": get_latest_price_date()
+    }
+
+
+@app.get("/api/prices/{date}")
+async def get_prices_by_date(date: str):
+    """获取指定日期的价格数据"""
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="日期格式错误，应为 YYYY-MM-DD")
+
+    data = load_simple_data(date) or load_unified_data(date)
+    if not data:
+        raise HTTPException(status_code=404, detail=f"未找到 {date} 的价格数据")
+
+    return {
+        "date": date,
+        "sources": data.get("sources", []),
+        "quality": data.get("quality", {}),
+        "entries": data.get("entries", {})
     }
 
 
