@@ -6,2052 +6,1196 @@
     "downmall"
   ],
   "quality": {
-    "completeness": 1.0,
-    "consistency": 0.99,
-    "timeliness": 0.8,
-    "accuracy": 1.0,
-    "overall_score": 97.6
+    "overall_score": 95
   },
   "entries": {
-    "GB-WD-70": {
-      "standard": "GB",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 398.71,
-      "price": 0,
-      "ourPrice": 398.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-WD-80": {
-      "standard": "GB",
-      "featherType": "WD",
-      "specification": 80,
-      "unitPrice": 483.99,
-      "price": 0,
-      "ourPrice": 483.99,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
-    },
-    "GB-WD-90": {
-      "standard": "GB",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 579.63,
-      "price": 0,
-      "ourPrice": 579.63,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-WD-95": {
-      "standard": "GB",
-      "featherType": "WD",
-      "specification": 95,
-      "unitPrice": 650.58,
-      "price": 0,
-      "ourPrice": 650.58,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-GD-70": {
-      "standard": "GB",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 385.46,
-      "price": 0,
-      "ourPrice": 385.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-GD-80": {
-      "standard": "GB",
-      "featherType": "GD",
-      "specification": 80,
-      "unitPrice": 469.48,
-      "price": 0,
-      "ourPrice": 469.48,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-GD-90": {
-      "standard": "GB",
-      "featherType": "GD",
-      "specification": 90,
-      "unitPrice": 563.53,
-      "price": 0,
-      "ourPrice": 563.53,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "GB-GD-95": {
-      "standard": "GB",
+    "EN-GD-95": {
+      "standard": "EN",
       "featherType": "GD",
       "specification": 95,
       "unitPrice": 630.46,
-      "price": 0,
+      "price": 6304.6,
       "ourPrice": 630.46,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
-    },
-    "GB-WG-70": {
-      "standard": "GB",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 690.64,
-      "price": 0,
-      "ourPrice": 690.64,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "GB-WG-80": {
-      "standard": "GB",
-      "featherType": "WG",
-      "specification": 80,
-      "unitPrice": 833.16,
-      "price": 0,
-      "ourPrice": 833.16,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
-    },
-    "GB-WG-90": {
-      "standard": "GB",
-      "featherType": "WG",
-      "specification": 90,
-      "unitPrice": 1006.26,
-      "price": 0,
-      "ourPrice": 1006.26,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
-    },
-    "GB-WG-95": {
-      "standard": "GB",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "GB-GG-70": {
-      "standard": "GB",
-      "featherType": "GG",
-      "specification": 70,
-      "unitPrice": 650.43,
-      "price": 0,
-      "ourPrice": 650.43,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "GB-GG-80": {
-      "standard": "GB",
-      "featherType": "GG",
-      "specification": 80,
-      "unitPrice": 775.4,
-      "price": 0,
-      "ourPrice": 775.4,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "GB-GG-90": {
-      "standard": "GB",
-      "featherType": "GG",
-      "specification": 90,
-      "unitPrice": 941.21,
-      "price": 0,
-      "ourPrice": 941.21,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
-    },
-    "GB-GG-95": {
-      "standard": "GB",
-      "featherType": "GG",
-      "specification": 95,
-      "unitPrice": 1055.04,
-      "price": 0,
-      "ourPrice": 1055.04,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "FB-WD-70": {
-      "standard": "FB",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 395.36,
-      "price": 0,
-      "ourPrice": 395.36,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        },
-        "downmall": {
-          "unitPrice": 392.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        }
-      },
-      "sevenDayFluctuation": 3.7,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-WD-80": {
-      "standard": "FB",
-      "featherType": "WD",
-      "specification": 80,
-      "unitPrice": 480.0,
-      "price": 0,
-      "ourPrice": 480.0,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        },
-        "downmall": {
-          "unitPrice": 476.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        }
-      },
-      "sevenDayFluctuation": 3.7,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
-    },
-    "FB-WD-90": {
-      "standard": "FB",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 569.82,
-      "price": 0,
-      "ourPrice": 569.82,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        },
-        "downmall": {
-          "unitPrice": 560.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.7
-        }
-      },
-      "sevenDayFluctuation": 3.7,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-WD-95": {
-      "standard": "FB",
-      "featherType": "WD",
-      "specification": 95,
-      "unitPrice": 650.58,
-      "price": 0,
-      "ourPrice": 650.58,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-GD-70": {
-      "standard": "FB",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 381.73,
-      "price": 0,
-      "ourPrice": 381.73,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        },
-        "downmall": {
-          "unitPrice": 378.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        }
-      },
-      "sevenDayFluctuation": 3.8,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-GD-80": {
-      "standard": "FB",
-      "featherType": "GD",
-      "specification": 80,
-      "unitPrice": 464.24,
-      "price": 0,
-      "ourPrice": 464.24,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        },
-        "downmall": {
-          "unitPrice": 459.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        }
-      },
-      "sevenDayFluctuation": 3.8,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-GD-90": {
-      "standard": "FB",
-      "featherType": "GD",
-      "specification": 90,
-      "unitPrice": 551.76,
-      "price": 0,
-      "ourPrice": 551.76,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        },
-        "downmall": {
-          "unitPrice": 540.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 3.8
-        }
-      },
-      "sevenDayFluctuation": 3.8,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "FB-GD-95": {
-      "standard": "FB",
-      "featherType": "GD",
-      "specification": 95,
-      "unitPrice": 630.46,
-      "price": 0,
-      "ourPrice": 630.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
-    },
-    "FB-WG-70": {
-      "standard": "FB",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 713.82,
-      "price": 0,
-      "ourPrice": 713.82,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 7.7
-        },
-        "downmall": {
-          "unitPrice": 737.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 7.7
-        }
-      },
-      "sevenDayFluctuation": 7.7,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "FB-WG-80": {
-      "standard": "FB",
-      "featherType": "WG",
-      "specification": 80,
-      "unitPrice": 851.08,
-      "price": 0,
-      "ourPrice": 851.08,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 7.7
-        },
-        "downmall": {
-          "unitPrice": 869.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 7.7
-        }
-      },
-      "sevenDayFluctuation": 7.7,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
-    },
-    "FB-WG-90": {
-      "standard": "FB",
-      "featherType": "WG",
-      "specification": 90,
-      "unitPrice": 1008.13,
-      "price": 0,
-      "ourPrice": 1008.13,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 11.0
-        },
-        "downmall": {
-          "unitPrice": 1010.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 11.0
-        }
-      },
-      "sevenDayFluctuation": 11.0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
-    },
-    "FB-WG-95": {
-      "standard": "FB",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "FB-GG-70": {
-      "standard": "FB",
-      "featherType": "GG",
-      "specification": 70,
-      "unitPrice": 653.71,
-      "price": 0,
-      "ourPrice": 653.71,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        },
-        "downmall": {
-          "unitPrice": 657.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        }
-      },
-      "sevenDayFluctuation": 8.4,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "FB-GG-80": {
-      "standard": "FB",
-      "featherType": "GG",
-      "specification": 80,
-      "unitPrice": 774.7,
-      "price": 0,
-      "ourPrice": 774.7,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        },
-        "downmall": {
-          "unitPrice": 774.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        }
-      },
-      "sevenDayFluctuation": 8.4,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "FB-GG-90": {
-      "standard": "FB",
-      "featherType": "GG",
-      "specification": 90,
-      "unitPrice": 920.61,
-      "price": 0,
-      "ourPrice": 920.61,
-      "algorithm": "two_source_avg",
-      "sourceCount": 2,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        },
-        "downmall": {
-          "unitPrice": 900.0,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 8.4
-        }
-      },
-      "sevenDayFluctuation": 8.4,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
-    },
-    "FB-GG-95": {
-      "standard": "FB",
-      "featherType": "GG",
-      "specification": 95,
-      "unitPrice": 1055.04,
-      "price": 0,
-      "ourPrice": 1055.04,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "QB-WD-70": {
-      "standard": "QB",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 398.71,
-      "price": 0,
-      "ourPrice": 398.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-WD-80": {
-      "standard": "QB",
-      "featherType": "WD",
-      "specification": 80,
-      "unitPrice": 483.99,
-      "price": 0,
-      "ourPrice": 483.99,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
-    },
-    "QB-WD-90": {
-      "standard": "QB",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 579.63,
-      "price": 0,
-      "ourPrice": 579.63,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-WD-95": {
-      "standard": "QB",
-      "featherType": "WD",
-      "specification": 95,
-      "unitPrice": 650.58,
-      "price": 0,
-      "ourPrice": 650.58,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-GD-70": {
-      "standard": "QB",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 385.46,
-      "price": 0,
-      "ourPrice": 385.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-GD-80": {
-      "standard": "QB",
-      "featherType": "GD",
-      "specification": 80,
-      "unitPrice": 469.48,
-      "price": 0,
-      "ourPrice": 469.48,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-GD-90": {
-      "standard": "QB",
-      "featherType": "GD",
-      "specification": 90,
-      "unitPrice": 563.53,
-      "price": 0,
-      "ourPrice": 563.53,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "QB-GD-95": {
-      "standard": "QB",
-      "featherType": "GD",
-      "specification": 95,
-      "unitPrice": 630.46,
-      "price": 0,
-      "ourPrice": 630.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
-    },
-    "QB-WG-70": {
-      "standard": "QB",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 690.64,
-      "price": 0,
-      "ourPrice": 690.64,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "QB-WG-80": {
-      "standard": "QB",
-      "featherType": "WG",
-      "specification": 80,
-      "unitPrice": 833.16,
-      "price": 0,
-      "ourPrice": 833.16,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
-    },
-    "QB-WG-90": {
-      "standard": "QB",
-      "featherType": "WG",
-      "specification": 90,
-      "unitPrice": 1006.26,
-      "price": 0,
-      "ourPrice": 1006.26,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
-    },
-    "QB-WG-95": {
-      "standard": "QB",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "QB-GG-70": {
-      "standard": "QB",
-      "featherType": "GG",
-      "specification": 70,
-      "unitPrice": 650.43,
-      "price": 0,
-      "ourPrice": 650.43,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "QB-GG-80": {
-      "standard": "QB",
-      "featherType": "GG",
-      "specification": 80,
-      "unitPrice": 775.4,
-      "price": 0,
-      "ourPrice": 775.4,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "QB-GG-90": {
-      "standard": "QB",
-      "featherType": "GG",
-      "specification": 90,
-      "unitPrice": 941.21,
-      "price": 0,
-      "ourPrice": 941.21,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
-    },
-    "QB-GG-95": {
-      "standard": "QB",
-      "featherType": "GG",
-      "specification": 95,
-      "unitPrice": 1055.04,
-      "price": 0,
-      "ourPrice": 1055.04,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "EN-WD-70": {
-      "standard": "EN",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 398.71,
-      "price": 0,
-      "ourPrice": 398.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "EN-WD-80": {
-      "standard": "EN",
-      "featherType": "WD",
-      "specification": 80,
-      "unitPrice": 483.99,
-      "price": 0,
-      "ourPrice": 483.99,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
-    },
-    "EN-WD-90": {
-      "standard": "EN",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 579.63,
-      "price": 0,
-      "ourPrice": 579.63,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "EN-WD-95": {
-      "standard": "EN",
-      "featherType": "WD",
-      "specification": 95,
-      "unitPrice": 650.58,
-      "price": 0,
-      "ourPrice": 650.58,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "EN-GD-70": {
-      "standard": "EN",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 385.46,
-      "price": 0,
-      "ourPrice": 385.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "EN-GD-80": {
-      "standard": "EN",
-      "featherType": "GD",
-      "specification": 80,
-      "unitPrice": 469.48,
-      "price": 0,
-      "ourPrice": 469.48,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "EN-GD-90": {
       "standard": "EN",
       "featherType": "GD",
       "specification": 90,
       "unitPrice": 563.53,
-      "price": 0,
+      "price": 5635.3,
       "ourPrice": 563.53,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "EN-GD-95": {
+    "EN-GD-80": {
       "standard": "EN",
       "featherType": "GD",
-      "specification": 95,
-      "unitPrice": 630.46,
-      "price": 0,
-      "ourPrice": 630.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
-    },
-    "EN-WG-70": {
-      "standard": "EN",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 690.64,
-      "price": 0,
-      "ourPrice": 690.64,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "EN-WG-80": {
-      "standard": "EN",
-      "featherType": "WG",
       "specification": 80,
-      "unitPrice": 833.16,
-      "price": 0,
-      "ourPrice": 833.16,
+      "unitPrice": 469.48,
+      "price": 4694.8,
+      "ourPrice": 469.48,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "EN-WG-90": {
+    "EN-GD-70": {
       "standard": "EN",
-      "featherType": "WG",
-      "specification": 90,
-      "unitPrice": 1006.26,
-      "price": 0,
-      "ourPrice": 1006.26,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
-    },
-    "EN-WG-95": {
-      "standard": "EN",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "EN-GG-70": {
-      "standard": "EN",
-      "featherType": "GG",
+      "featherType": "GD",
       "specification": 70,
-      "unitPrice": 650.43,
-      "price": 0,
-      "ourPrice": 650.43,
+      "unitPrice": 385.46,
+      "price": 3854.6,
+      "ourPrice": 385.46,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "EN-GG-80": {
-      "standard": "EN",
-      "featherType": "GG",
-      "specification": 80,
-      "unitPrice": 775.4,
-      "price": 0,
-      "ourPrice": 775.4,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "EN-GG-90": {
-      "standard": "EN",
-      "featherType": "GG",
-      "specification": 90,
-      "unitPrice": 941.21,
-      "price": 0,
-      "ourPrice": 941.21,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "EN-GG-95": {
       "standard": "EN",
       "featherType": "GG",
       "specification": 95,
       "unitPrice": 1055.04,
-      "price": 0,
+      "price": 10550.4,
       "ourPrice": 1055.04,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "US-WD-70": {
-      "standard": "US",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 398.71,
-      "price": 0,
-      "ourPrice": 398.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-WD-80": {
-      "standard": "US",
-      "featherType": "WD",
-      "specification": 80,
-      "unitPrice": 483.99,
-      "price": 0,
-      "ourPrice": 483.99,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
-    },
-    "US-WD-90": {
-      "standard": "US",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 579.63,
-      "price": 0,
-      "ourPrice": 579.63,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-WD-95": {
-      "standard": "US",
-      "featherType": "WD",
-      "specification": 95,
-      "unitPrice": 650.58,
-      "price": 0,
-      "ourPrice": 650.58,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-GD-70": {
-      "standard": "US",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 385.46,
-      "price": 0,
-      "ourPrice": 385.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-GD-80": {
-      "standard": "US",
-      "featherType": "GD",
-      "specification": 80,
-      "unitPrice": 469.48,
-      "price": 0,
-      "ourPrice": 469.48,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-GD-90": {
-      "standard": "US",
-      "featherType": "GD",
-      "specification": 90,
-      "unitPrice": 563.53,
-      "price": 0,
-      "ourPrice": 563.53,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "US-GD-95": {
-      "standard": "US",
-      "featherType": "GD",
-      "specification": 95,
-      "unitPrice": 630.46,
-      "price": 0,
-      "ourPrice": 630.46,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
-    },
-    "US-WG-70": {
-      "standard": "US",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 690.64,
-      "price": 0,
-      "ourPrice": 690.64,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "US-WG-80": {
-      "standard": "US",
-      "featherType": "WG",
-      "specification": 80,
-      "unitPrice": 833.16,
-      "price": 0,
-      "ourPrice": 833.16,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
-    },
-    "US-WG-90": {
-      "standard": "US",
-      "featherType": "WG",
-      "specification": 90,
-      "unitPrice": 1006.26,
-      "price": 0,
-      "ourPrice": 1006.26,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
-    },
-    "US-WG-95": {
-      "standard": "US",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "US-GG-70": {
-      "standard": "US",
-      "featherType": "GG",
-      "specification": 70,
-      "unitPrice": 650.43,
-      "price": 0,
-      "ourPrice": 650.43,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "US-GG-80": {
-      "standard": "US",
-      "featherType": "GG",
-      "specification": 80,
-      "unitPrice": 775.4,
-      "price": 0,
-      "ourPrice": 775.4,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "US-GG-90": {
-      "standard": "US",
+    "EN-GG-90": {
+      "standard": "EN",
       "featherType": "GG",
       "specification": 90,
       "unitPrice": 941.21,
-      "price": 0,
+      "price": 9412.1,
       "ourPrice": 941.21,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "US-GG-95": {
-      "standard": "US",
+    "EN-GG-80": {
+      "standard": "EN",
       "featherType": "GG",
-      "specification": 95,
-      "unitPrice": 1055.04,
-      "price": 0,
-      "ourPrice": 1055.04,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
-    },
-    "JP-WD-70": {
-      "standard": "JP",
-      "featherType": "WD",
-      "specification": 70,
-      "unitPrice": 398.71,
-      "price": 0,
-      "ourPrice": 398.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 398.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
-    },
-    "JP-WD-80": {
-      "standard": "JP",
-      "featherType": "WD",
       "specification": 80,
-      "unitPrice": 483.99,
-      "price": 0,
-      "ourPrice": 483.99,
+      "unitPrice": 775.4,
+      "price": 7754.0,
+      "ourPrice": 775.4,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 483.99,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.13,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-WD-90": {
-      "standard": "JP",
-      "featherType": "WD",
-      "specification": 90,
-      "unitPrice": 579.63,
-      "price": 0,
-      "ourPrice": 579.63,
+    "EN-GG-70": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 6504.3,
+      "ourPrice": 650.43,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 579.63,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-WD-95": {
-      "standard": "JP",
+    "EN-WD-95": {
+      "standard": "EN",
       "featherType": "WD",
       "specification": 95,
       "unitPrice": 650.58,
-      "price": 0,
+      "price": 6505.8,
       "ourPrice": 650.58,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.58,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-GD-70": {
-      "standard": "JP",
-      "featherType": "GD",
-      "specification": 70,
-      "unitPrice": 385.46,
-      "price": 0,
-      "ourPrice": 385.46,
+    "EN-WD-90": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 5796.3,
+      "ourPrice": 579.63,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 385.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-GD-80": {
-      "standard": "JP",
+    "EN-WD-80": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 4839.9,
+      "ourPrice": 483.99,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "EN-WD-70": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 3987.1,
+      "ourPrice": 398.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "EN-WG-95": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "EN-WG-90": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 10062.6,
+      "ourPrice": 1006.26,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "EN-WG-80": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 8331.6,
+      "ourPrice": 833.16,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "EN-WG-70": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 6906.4,
+      "ourPrice": 690.64,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "FB-GD-95": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 6304.6,
+      "ourPrice": 630.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "FB-GD-90": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 551.76,
+      "price": 5517.6,
+      "ourPrice": 551.76,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.8
+    },
+    "FB-GD-80": {
+      "standard": "FB",
       "featherType": "GD",
       "specification": 80,
-      "unitPrice": 469.48,
-      "price": 0,
-      "ourPrice": 469.48,
+      "unitPrice": 464.24,
+      "price": 4642.4,
+      "ourPrice": 464.24,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.8
+    },
+    "FB-GD-70": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 381.73,
+      "price": 3817.3,
+      "ourPrice": 381.73,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.8
+    },
+    "FB-GG-95": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 10550.4,
+      "ourPrice": 1055.04,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 469.48,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-GD-90": {
-      "standard": "JP",
+    "FB-GG-90": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 920.61,
+      "price": 9206.1,
+      "ourPrice": 920.61,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 8.4
+    },
+    "FB-GG-80": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 774.7,
+      "price": 7747.0,
+      "ourPrice": 774.7,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 8.4
+    },
+    "FB-GG-70": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 653.71,
+      "price": 6537.1,
+      "ourPrice": 653.71,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 8.4
+    },
+    "FB-WD-95": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 6505.8,
+      "ourPrice": 650.58,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "FB-WD-90": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 569.82,
+      "price": 5698.2,
+      "ourPrice": 569.82,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.7
+    },
+    "FB-WD-80": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 480.0,
+      "price": 4800.0,
+      "ourPrice": 480.0,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.7
+    },
+    "FB-WD-70": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 395.36,
+      "price": 3953.6,
+      "ourPrice": 395.36,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 3.7
+    },
+    "FB-WG-95": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "FB-WG-90": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1008.13,
+      "price": 10081.3,
+      "ourPrice": 1008.13,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 11.0
+    },
+    "FB-WG-80": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 851.08,
+      "price": 8510.8,
+      "ourPrice": 851.08,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 7.7
+    },
+    "FB-WG-70": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 713.82,
+      "price": 7138.2,
+      "ourPrice": 713.82,
+      "algorithm": "two_source_avg",
+      "sourceCount": 2,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 7.7
+    },
+    "GB-GD-95": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 6304.6,
+      "ourPrice": 630.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GD-90": {
+      "standard": "GB",
       "featherType": "GD",
       "specification": 90,
       "unitPrice": 563.53,
-      "price": 0,
+      "price": 5635.3,
       "ourPrice": 563.53,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 563.53,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.12,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GD-80": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 469.48,
+      "price": 4694.8,
+      "ourPrice": 469.48,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GD-70": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 3854.6,
+      "ourPrice": 385.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GG-95": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 10550.4,
+      "ourPrice": 1055.04,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GG-90": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 9412.1,
+      "ourPrice": 941.21,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GG-80": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 7754.0,
+      "ourPrice": 775.4,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-GG-70": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 6504.3,
+      "ourPrice": 650.43,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WD-95": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 6505.8,
+      "ourPrice": 650.58,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WD-90": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 5796.3,
+      "ourPrice": 579.63,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WD-80": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 4839.9,
+      "ourPrice": 483.99,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WD-70": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 3987.1,
+      "ourPrice": 398.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WG-95": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WG-90": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 10062.6,
+      "ourPrice": 1006.26,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WG-80": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 8331.6,
+      "ourPrice": 833.16,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "GB-WG-70": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 6906.4,
+      "ourPrice": 690.64,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "JP-GD-95": {
       "standard": "JP",
       "featherType": "GD",
       "specification": 95,
       "unitPrice": 630.46,
-      "price": 0,
+      "price": 6304.6,
       "ourPrice": 630.46,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 630.46,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.11,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-WG-70": {
+    "JP-GD-90": {
       "standard": "JP",
-      "featherType": "WG",
-      "specification": 70,
-      "unitPrice": 690.64,
-      "price": 0,
-      "ourPrice": 690.64,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 690.64,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.59,
-      "source": "cfd"
-    },
-    "JP-WG-80": {
-      "standard": "JP",
-      "featherType": "WG",
-      "specification": 80,
-      "unitPrice": 833.16,
-      "price": 0,
-      "ourPrice": 833.16,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 833.16,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.71,
-      "source": "cfd"
-    },
-    "JP-WG-90": {
-      "standard": "JP",
-      "featherType": "WG",
+      "featherType": "GD",
       "specification": 90,
-      "unitPrice": 1006.26,
-      "price": 0,
-      "ourPrice": 1006.26,
+      "unitPrice": 563.53,
+      "price": 5635.3,
+      "ourPrice": 563.53,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1006.26,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.63,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-WG-95": {
+    "JP-GD-80": {
       "standard": "JP",
-      "featherType": "WG",
-      "specification": 95,
-      "unitPrice": 1112.71,
-      "price": 0,
-      "ourPrice": 1112.71,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1112.71,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 1.0,
-      "source": "cfd"
-    },
-    "JP-GG-70": {
-      "standard": "JP",
-      "featherType": "GG",
-      "specification": 70,
-      "unitPrice": 650.43,
-      "price": 0,
-      "ourPrice": 650.43,
-      "algorithm": "single_source",
-      "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 650.43,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.67,
-      "source": "cfd"
-    },
-    "JP-GG-80": {
-      "standard": "JP",
-      "featherType": "GG",
+      "featherType": "GD",
       "specification": 80,
-      "unitPrice": 775.4,
-      "price": 0,
-      "ourPrice": 775.4,
+      "unitPrice": 469.48,
+      "price": 4694.8,
+      "ourPrice": 469.48,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 775.4,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
-    "JP-GG-90": {
+    "JP-GD-70": {
       "standard": "JP",
-      "featherType": "GG",
-      "specification": 90,
-      "unitPrice": 941.21,
-      "price": 0,
-      "ourPrice": 941.21,
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 3854.6,
+      "ourPrice": 385.46,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 941.21,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.7,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "JP-GG-95": {
       "standard": "JP",
       "featherType": "GG",
       "specification": 95,
       "unitPrice": 1055.04,
-      "price": 0,
+      "price": 10550.4,
       "ourPrice": 1055.04,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "cfd": {
-          "unitPrice": 1055.04,
-          "date": "2026-05-23",
-          "sevenDayFluctuation": 0
-        }
-      },
-      "sevenDayFluctuation": 0,
-      "comparedLastYear": 0.66,
-      "source": "cfd"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-GG-90": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 9412.1,
+      "ourPrice": 941.21,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-GG-80": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 7754.0,
+      "ourPrice": 775.4,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-GG-70": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 6504.3,
+      "ourPrice": 650.43,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WD-95": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 6505.8,
+      "ourPrice": 650.58,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WD-90": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 5796.3,
+      "ourPrice": 579.63,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WD-80": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 4839.9,
+      "ourPrice": 483.99,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WD-70": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 3987.1,
+      "ourPrice": 398.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WG-95": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WG-90": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 10062.6,
+      "ourPrice": 1006.26,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WG-80": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 8331.6,
+      "ourPrice": 833.16,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "JP-WG-70": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 6906.4,
+      "ourPrice": 690.64,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GD-95": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 6304.6,
+      "ourPrice": 630.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GD-90": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 563.53,
+      "price": 5635.3,
+      "ourPrice": 563.53,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GD-80": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 469.48,
+      "price": 4694.8,
+      "ourPrice": 469.48,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GD-70": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 3854.6,
+      "ourPrice": 385.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GG-95": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 10550.4,
+      "ourPrice": 1055.04,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GG-90": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 9412.1,
+      "ourPrice": 941.21,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GG-80": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 7754.0,
+      "ourPrice": 775.4,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-GG-70": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 6504.3,
+      "ourPrice": 650.43,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WD-95": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 6505.8,
+      "ourPrice": 650.58,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WD-90": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 5796.3,
+      "ourPrice": 579.63,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WD-80": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 4839.9,
+      "ourPrice": 483.99,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WD-70": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 3987.1,
+      "ourPrice": 398.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WG-95": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WG-90": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 10062.6,
+      "ourPrice": 1006.26,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WG-80": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 8331.6,
+      "ourPrice": 833.16,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "QB-WG-70": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 6906.4,
+      "ourPrice": 690.64,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "RD-台前-0": {
       "standard": "RD",
       "featherType": "台前",
       "specification": 0,
       "unitPrice": 360.0,
-      "price": 0,
+      "price": 3600.0,
       "ourPrice": 360.0,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "downmall": {
-          "unitPrice": 360.0,
-          "date": "2026-05-21",
-          "sevenDayFluctuation": 0.0
-        }
-      },
-      "sevenDayFluctuation": 0.0,
-      "comparedLastYear": 0,
-      "source": "downmall"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     },
     "RD-贵港-0": {
       "standard": "RD",
       "featherType": "贵港",
       "specification": 0,
       "unitPrice": 345.0,
-      "price": 0,
+      "price": 3450.0,
       "ourPrice": 345.0,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "downmall": {
-          "unitPrice": 345.0,
-          "date": "2026-05-21",
-          "sevenDayFluctuation": 1.47
-        }
-      },
-      "sevenDayFluctuation": 1.47,
-      "comparedLastYear": 0,
-      "source": "downmall"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 1.47
     },
     "RF-广州-0": {
       "standard": "RF",
       "featherType": "广州",
       "specification": 0,
       "unitPrice": 56.0,
-      "price": 0,
+      "price": 560.0,
       "ourPrice": 56.0,
       "algorithm": "single_source",
       "sourceCount": 1,
-      "sourcePrices": {
-        "downmall": {
-          "unitPrice": 56.0,
-          "date": "2026-05-21",
-          "sevenDayFluctuation": 0.0
-        }
-      },
-      "sevenDayFluctuation": 0.0,
-      "comparedLastYear": 0,
-      "source": "downmall"
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GD-95": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 6304.6,
+      "ourPrice": 630.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GD-90": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 563.53,
+      "price": 5635.3,
+      "ourPrice": 563.53,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GD-80": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 469.48,
+      "price": 4694.8,
+      "ourPrice": 469.48,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GD-70": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 3854.6,
+      "ourPrice": 385.46,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GG-95": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 10550.4,
+      "ourPrice": 1055.04,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GG-90": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 9412.1,
+      "ourPrice": 941.21,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GG-80": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 7754.0,
+      "ourPrice": 775.4,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-GG-70": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 6504.3,
+      "ourPrice": 650.43,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WD-95": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 6505.8,
+      "ourPrice": 650.58,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WD-90": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 5796.3,
+      "ourPrice": 579.63,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WD-80": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 4839.9,
+      "ourPrice": 483.99,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WD-70": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 3987.1,
+      "ourPrice": 398.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WG-95": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 11127.1,
+      "ourPrice": 1112.71,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WG-90": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 10062.6,
+      "ourPrice": 1006.26,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WG-80": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 8331.6,
+      "ourPrice": 833.16,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
+    },
+    "US-WG-70": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 6906.4,
+      "ourPrice": 690.64,
+      "algorithm": "single_source",
+      "sourceCount": 1,
+      "sourcePrices": {},
+      "sevenDayFluctuation": 0.0
     }
   }
 }
