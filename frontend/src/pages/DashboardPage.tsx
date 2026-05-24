@@ -1,0 +1,599 @@
+// Dashboard 行情总览页面
+
+import { useEffect, useState } from 'react';
+import { OurPriceCard, PriceCard, Chip, DataTable } from '../components/price';
+import { NewsCard } from '../components/news';
+import { TrendChart } from '../components/charts';
+import { useFilterStore } from '../stores';
+import {
+  localDataApi,
+  FEATHER_TYPE_NAMES,
+  STANDARD_NAMES,
+  type UnifiedPriceEntry,
+} from '../services/api';
+import type { PriceEntry } from '../types';
+import { cn } from '../utils';
+
+// 价格快照数据（增强版，支持我们的报价）
+interface PriceSnapshot {
+  label: string;
+  price: number;
+  change: number;
+  changePercent: number;
+  // 我们的报价字段
+  ourPrice?: number;
+  algorithm?: string;
+  sourceCount?: number;
+  sourcePrices?: Record<string, { unitPrice: number; date: string; sevenDayFluctuation: number }>;
+}
+
+export function DashboardPage() {
+  const standards = useFilterStore((s) => s.standards);
+  const categories = useFilterStore((s) => s.categories);
+  const sources = useFilterStore((s) => s.sources);
+  const toggleStandard = useFilterStore((s) => s.toggleStandard);
+  const toggleCategory = useFilterStore((s) => s.toggleCategory);
+  const toggleSource = useFilterStore((s) => s.toggleSource);
+
+  // 状态
+  const [loading, setLoading] = useState(true);
+  const [priceDate, setPriceDate] = useState<string>('');
+  const [dataSources, setDataSources] = useState<string[]>([]);
+  const [qualityScore, setQualityScore] = useState<number>(0);
+  const [priceCards, setPriceCards] = useState<PriceSnapshot[]>([]);
+  const [allDuckCards, setAllDuckCards] = useState<PriceSnapshot[]>([]);
+  const [allGooseCards, setAllGooseCards] = useState<PriceSnapshot[]>([]);
+  const [tableEntries, setTableEntries] = useState<PriceEntry[]>([]);
+  const [trendData, setTrendData] = useState<{ date: string; price: number }[]>([]);
+
+  // 首页卡片类型切换：鸭绒 vs 鹅绒
+  const [cardType, setCardType] = useState<'duck' | 'goose'>('duck');
+
+  // 选中的卡片（用于联动趋势图）
+  const [selectedCard, setSelectedCard] = useState<{featherType: 'WD' | 'WG' | 'GD' | 'GG', spec: number} | null>(null);
+
+  // 趋势图状态
+  const [trendDays, setTrendDays] = useState<30 | 90>(30);
+  const [trendFeatherType, setTrendFeatherType] = useState<'WG' | 'WD' | 'GG' | 'GD'>('WD');
+  const [trendSpec, setTrendSpec] = useState<95 | 90 | 80 | 70>(90);
+
+  // 加载价格数据
+  useEffect(() => {
+    async function loadPriceData() {
+      setLoading(true);
+      try {
+        // 从本地数据加载统一格式
+        const result = await localDataApi.loadLatestPriceData();
+        if (result) {
+          setPriceDate(result.date);
+          setDataSources(result.sources || []);
+          setQualityScore(result.quality?.overall_score || 0);
+          processUnifiedData(result.entries, result.date);
+        }
+      } catch (error) {
+        console.error('加载价格数据失败:', error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadPriceData();
+  }, []);
+
+  // 当 cardType 变化时更新展示的卡片
+  useEffect(() => {
+    const cards = cardType === 'duck' ? allDuckCards : allGooseCards;
+    setPriceCards(cards.slice(0, 6));
+  }, [cardType, allDuckCards, allGooseCards]);
+
+  // 处理统一格式数据
+  function processUnifiedData(entries: Record<string, UnifiedPriceEntry>, date: string) {
+    // 首页卡片 SKU（只展示 70%/80%/90% 三个规格）
+    // 服装标 FB 是三网站都有的标准，数据最全
+    const allFBSkus = [
+      // 白鸭绒 (WD) - 三源数据最全
+      'FB-WD-90', 'FB-WD-80', 'FB-WD-70',
+      // 灰鸭绒 (GD)
+      'FB-GD-90', 'FB-GD-80', 'FB-GD-70',
+      // 白鹅绒 (WG)
+      'FB-WG-90', 'FB-WG-80', 'FB-WG-70',
+      // 灰鹅绒 (GG)
+      'FB-GG-90', 'FB-GG-80', 'FB-GG-70',
+    ];
+
+    // 构建卡片数据
+    const cards: PriceSnapshot[] = [];
+    const tableData: PriceEntry[] = [];
+
+    // 遍历所有条目
+    Object.entries(entries).forEach(([sku, entry]) => {
+      const change = entry.sevenDayFluctuation || 0;
+      // 优先使用 ourPrice，回退到 unitPrice
+      const displayPrice = entry.ourPrice || entry.unitPrice;
+
+      // 处理原料绒/原料毛数据
+      if (sku.startsWith('RD-') || sku.startsWith('RF-')) {
+        const isRawDown = sku.startsWith('RD-');
+        const region = entry.featherType;
+        tableData.push({
+          id: sku,
+          category: isRawDown ? '原料绒' : '原料毛',
+          spec: region, // 产区作为规格显示
+          standard: isRawDown ? '原料绒' : '原料毛',
+          price: displayPrice,
+          change: change,
+          changePercent: change,
+          source: '唐贸羽绒城',
+          date: date,
+          updatedAt: date,
+          ourPrice: entry.ourPrice,
+          algorithm: entry.algorithm,
+          sourceCount: entry.sourceCount,
+          sourcePrices: entry.sourcePrices,
+        });
+        return; // 原料数据不加入卡片
+      }
+
+      // 表格数据
+      tableData.push({
+        id: sku,
+        category: (FEATHER_TYPE_NAMES[entry.featherType] || entry.featherType) as PriceEntry['category'],
+        spec: `${entry.specification}%`,
+        standard: (STANDARD_NAMES[entry.standard] || entry.standard) as PriceEntry['standard'],
+        price: displayPrice,
+        change: change,
+        changePercent: change,
+        source: entry.source === 'cn_down' ? '羽绒金网' : entry.source === 'cfd' ? '中国羽绒信息网' : '唐贸羽绒城',
+        date: date,
+        updatedAt: date,
+        // 我们的报价字段
+        ourPrice: entry.ourPrice,
+        algorithm: entry.algorithm,
+        sourceCount: entry.sourceCount,
+        sourcePrices: entry.sourcePrices,
+      });
+
+      // 卡片数据（只取服装标 SKU）
+      if (allFBSkus.includes(sku)) {
+        cards.push({
+          label: `${FEATHER_TYPE_NAMES[entry.featherType] || ''} ${entry.specification}%`,
+          price: entry.unitPrice,
+          change: change,
+          changePercent: change,
+          // 我们的报价字段
+          ourPrice: entry.ourPrice,
+          algorithm: entry.algorithm,
+          sourceCount: entry.sourceCount,
+          sourcePrices: entry.sourcePrices,
+        });
+      }
+    });
+
+    // 存储所有卡片数据，按类型分组
+    const duckCards = cards.filter(c => c.label.includes('鸭绒'));
+    const gooseCards = cards.filter(c => c.label.includes('鹅绒'));
+
+    // 按规格排序（90% > 80% > 70%）
+    const specOrder = (label: string) => {
+      if (label.includes('90%')) return 0;
+      if (label.includes('80%')) return 1;
+      if (label.includes('70%')) return 2;
+      return 3;
+    };
+
+    // 按颜色排序（白 > 灰）
+    const colorOrder = (label: string) => {
+      if (label.includes('白')) return 0;
+      if (label.includes('灰')) return 1;
+      return 2;
+    };
+
+    // 鸭绒：白鸭绒在前，灰鸭绒在后；同颜色按规格排序
+    duckCards.sort((a, b) => {
+      const specDiff = specOrder(a.label) - specOrder(b.label);
+      if (specDiff !== 0) return specDiff;
+      return colorOrder(a.label) - colorOrder(b.label);
+    });
+
+    // 鹅绒：白鹅绒在前，灰鹅绒在后；同颜色按规格排序
+    gooseCards.sort((a, b) => {
+      const specDiff = specOrder(a.label) - specOrder(b.label);
+      if (specDiff !== 0) return specDiff;
+      return colorOrder(a.label) - colorOrder(b.label);
+    });
+
+    // 存储分类后的卡片数据
+    setAllDuckCards(duckCards);
+    setAllGooseCards(gooseCards);
+    setTableEntries(tableData);
+
+    // 加载趋势数据（使用默认状态）
+    loadTrendData('WD', 90, 30);
+  }
+
+  // 加载趋势数据
+  async function loadTrendData(featherType: string, spec: number, days: number) {
+    try {
+      const trend = await localDataApi.loadTrend('FB', featherType, spec, days);
+      if (trend.length > 0) {
+        setTrendData(trend.map(t => ({ date: t.date, price: t.unitPrice })));
+      } else {
+        // 模拟数据
+        setTrendData([
+          { date: '2026-02-23', price: 450 },
+          { date: '2026-03-02', price: 455 },
+          { date: '2026-03-09', price: 460 },
+          { date: '2026-03-16', price: 458 },
+          { date: '2026-03-23', price: 461 },
+        ]);
+      }
+    } catch {
+      // 使用模拟数据
+      setTrendData([
+        { date: '2026-02-23', price: 450 },
+        { date: '2026-03-02', price: 455 },
+        { date: '2026-03-09', price: 460 },
+        { date: '2026-03-16', price: 458 },
+        { date: '2026-03-23', price: 461 },
+      ]);
+    }
+  }
+
+  // 首页趋势图规格选项（只展示 70%/80%/90%）
+  const specOptions = [90, 80, 70] as const;
+
+  // 处理卡片点击（联动趋势图）
+  const handleCardClick = (card: PriceSnapshot) => {
+    // 解析 label: "白鸭绒 90%" -> featherType: "WD", spec: 90
+    const labelParts = card.label.split(' ');
+    if (labelParts.length < 2) return;
+
+    const featherName = labelParts[0]; // 白鸭绒, 白鹅绒, 灰鸭绒, 灰鹅绒
+    const specStr = labelParts[1].replace('%', '');
+    const spec = parseInt(specStr) as 90 | 80 | 70;
+
+    // 映射品类名称到代码
+    const featherTypeMap: Record<string, 'WD' | 'WG' | 'GD' | 'GG'> = {
+      '白鸭绒': 'WD',
+      '白鹅绒': 'WG',
+      '灰鸭绒': 'GD',
+      '灰鹅绒': 'GG',
+    };
+
+    const featherType = featherTypeMap[featherName];
+    if (!featherType) return;
+
+    // 更新状态并加载趋势数据
+    setSelectedCard({ featherType, spec });
+    setTrendFeatherType(featherType);
+    setTrendSpec(spec);
+    loadTrendData(featherType, spec, trendDays);
+  };
+
+  // 判断卡片是否选中
+  const isCardSelected = (card: PriceSnapshot): boolean => {
+    if (!selectedCard) return false;
+    const labelParts = card.label.split(' ');
+    if (labelParts.length < 2) return false;
+
+    const featherName = labelParts[0];
+    const specStr = labelParts[1].replace('%', '');
+    const spec = parseInt(specStr);
+
+    const featherTypeMap: Record<string, 'WD' | 'WG' | 'GD' | 'GG'> = {
+      '白鸭绒': 'WD',
+      '白鹅绒': 'WG',
+      '灰鸭绒': 'GD',
+      '灰鹅绒': 'GG',
+    };
+
+    return featherTypeMap[featherName] === selectedCard.featherType && spec === selectedCard.spec;
+  };
+
+  // Mock 新闻数据
+  const mockNews = [
+    { id: 'n1', category: '行业动态', title: '2026年羽绒行业峰会：绿色供应链成焦点', excerpt: '第十届中国羽绒行业年度峰会于杭州召开，来自全球200余家企业代表围绕可持续采购、动物福利认证及低碳加工等议题展开深入讨论。', source: '中国羽绒信息网', date: '2026-05-22' },
+    { id: 'n2', category: '市场分析', title: '鹅绒价格创年内新高，供给端偏紧格局延续', excerpt: '受养殖端缩减及出口订单增长影响，白鹅绒95%价格突破980元/kg关口。业内人士预计短期内仍有上行空间。', source: '羽绒金网', date: '2026-05-22' },
+    { id: 'n3', category: '科技前沿', title: '纳米级羽绒改性技术突破：保暖性提升30%', excerpt: '东华大学科研团队成功研发基于原子层沉积的羽绒表面改性工艺，在不影响蓬松度的前提下将热阻提升30%。', source: '纺织科技', date: '2026-05-21' },
+    { id: 'n4', category: '政策法规', title: '新版羽绒服装国家标准正式发布', excerpt: 'GB/T 14272-2026《羽绒服装》国家标准正式发布，对羽绒含量标注、检测方法等进行了重要修订。', source: '国家标准委', date: '2026-05-21' },
+    { id: 'n5', category: '行业动态', title: '中国羽绒出口量同比增长15%，欧美市场需求旺盛', excerpt: '据海关总署数据，2026年一季度中国羽绒及其制品出口额达12.3亿美元，同比增长15%。', source: '海关总署', date: '2026-05-20' },
+    { id: 'n6', category: '市场分析', title: '羽绒服品牌加速布局高端市场，鹅绒需求激增', excerpt: '波司登、盟可睐等品牌相继推出高端鹅绒羽绒服系列，带动白鹅绒需求大幅增长。', source: '服装行业协会', date: '2026-05-20' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Hero: 价格快照 */}
+      <section className="bg-surface rounded-lg border border-border p-6 md:p-8 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-2 mb-2">
+          <div>
+            <h1 className="font-display text-2xl md:text-3xl text-text tracking-tight">今日行情快照</h1>
+            <p className="text-sm text-text-muted mt-1">
+              {priceDate || '加载中...'} · 数据来源: {dataSources.join(' + ') || '羽绒金网'}
+              {qualityScore > 0 && <span className="ml-2 text-primary">质量评分 {qualityScore}%</span>}
+            </p>
+          </div>
+          <span className="text-xs text-text-muted">更新于 {new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+        <div className="mb-4 p-3 rounded-lg bg-primary/5 border border-primary/10">
+          <p className="text-sm text-text-secondary">
+            <span className="font-semibold text-primary">我们的报价</span> = 多数据源价格平均，点击卡片查看各来源详情
+          </p>
+        </div>
+        {/* 鸭绒/鹅绒切换 */}
+        <div className="flex items-center gap-2 mb-4">
+          <button
+            onClick={() => setCardType('duck')}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition-fast btn-press ${
+              cardType === 'duck'
+                ? 'bg-primary text-white shadow-sm'
+                : 'bg-bg border border-border text-text-secondary hover:border-primary hover:text-primary'
+            }`}
+          >
+            鸭绒
+          </button>
+          <button
+            onClick={() => setCardType('goose')}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition-fast btn-press ${
+              cardType === 'goose'
+                ? 'bg-primary text-white shadow-sm'
+                : 'bg-bg border border-border text-text-secondary hover:border-primary hover:text-primary'
+            }`}
+          >
+            鹅绒
+          </button>
+          <span className="text-xs text-text-muted ml-2">
+            服装标 {cardType === 'duck' ? '鸭绒' : '鹅绒'} ·
+            {priceCards.filter(c => c.sourceCount === 3).length > 0 && ` ${priceCards.filter(c => c.sourceCount === 3).length} 个三源数据`}
+            {priceCards.filter(c => c.sourceCount === 2).length > 0 && ` ${priceCards.filter(c => c.sourceCount === 2).length} 个双源数据`}
+          </span>
+        </div>
+        {loading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="p-4 rounded-lg bg-bg border border-border overflow-hidden">
+                <div className="skeleton h-3 w-16 mb-2 rounded"></div>
+                <div className="skeleton h-8 w-20 mb-2 rounded"></div>
+                <div className="skeleton h-3 w-12 rounded"></div>
+              </div>
+            ))}
+          </div>
+        ) : priceCards.length > 0 ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {priceCards.map((card) => {
+              const isSelected = isCardSelected(card);
+              return (
+                <div
+                  key={card.label}
+                  onClick={() => handleCardClick(card)}
+                  className={cn(
+                    "cursor-pointer transition-normal",
+                    isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-bg rounded-lg"
+                  )}
+                >
+                  {card.ourPrice && card.algorithm ? (
+                    <OurPriceCard
+                      label={card.label}
+                      ourPrice={card.ourPrice}
+                      algorithm={card.algorithm}
+                      sourceCount={card.sourceCount || 1}
+                      change={card.change}
+                      sourcePrices={card.sourcePrices}
+                    />
+                  ) : (
+                    <PriceCard {...card} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-text-muted">
+            暂无价格数据，请检查数据文件
+          </div>
+        )}
+      </section>
+
+      {/* 价格趋势图 */}
+      <section className="bg-surface rounded-lg border border-border p-6 shadow-sm">
+        <div className="flex flex-col gap-4 mb-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-heading text-lg font-bold text-text">
+                {FEATHER_TYPE_NAMES[trendFeatherType]} {trendSpec}% 价格趋势
+              </h2>
+              <p className="text-xs text-text-muted mt-1">点击上方卡片切换品类</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setTrendDays(30); loadTrendData(trendFeatherType, trendSpec, 30); }}
+                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendDays === 30 ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-border'}`}
+              >
+                30日
+              </button>
+              <button
+                onClick={() => { setTrendDays(90); loadTrendData(trendFeatherType, trendSpec, 90); }}
+                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendDays === 90 ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-border'}`}
+              >
+                90日
+              </button>
+            </div>
+          </div>
+          {/* 规格选择器 */}
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-xs text-text-muted mr-2">规格:</span>
+            {specOptions.map((spec) => (
+              <button
+                key={spec}
+                onClick={() => { setTrendSpec(spec); loadTrendData(trendFeatherType, spec, trendDays); }}
+                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendSpec === spec ? 'bg-primary text-white' : 'bg-border text-text-secondary hover:bg-primary/10'}`}
+              >
+                {spec}%
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="h-64">
+          <TrendChart data={trendData} />
+        </div>
+        {/* 查看更多价格走势 */}
+        <div className="flex justify-end mt-3">
+          <a
+            href="/trend"
+            className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary-dark font-medium transition-fast"
+          >
+            查看更多价格走势
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </a>
+        </div>
+      </section>
+
+      {/* 采购建议卡片 */}
+      <section className="bg-gradient-to-br from-primary to-primary-dark rounded-lg p-6 text-white">
+        <div className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">采购建议</div>
+        <h2 className="font-display text-xl md:text-2xl mb-3">
+          {selectedCard
+            ? `${FEATHER_TYPE_NAMES[selectedCard.featherType]} ${selectedCard.spec}% 价格分析`
+            : '请点击上方卡片查看采购建议'}
+        </h2>
+        <p className="text-sm opacity-85 leading-relaxed max-w-xl">
+          {selectedCard ? (
+            <>
+              {(() => {
+                const card = priceCards.find(c => {
+                  const labelParts = c.label.split(' ');
+                  const spec = parseInt(labelParts[1]?.replace('%', '') || '0');
+                  const featherName = labelParts[0];
+                  const featherTypeMap: Record<string, string> = {
+                    '白鸭绒': 'WD', '白鹅绒': 'WG', '灰鸭绒': 'GD', '灰鹅绒': 'GG',
+                  };
+                  return featherTypeMap[featherName] === selectedCard.featherType && spec === selectedCard.spec;
+                });
+                if (!card) return '暂无该品类的详细数据。';
+
+                const change = card.change || 0;
+                const trend = change > 2 ? '明显上涨' : change > 0 ? '小幅上行' : change < -2 ? '明显下跌' : change < 0 ? '小幅回落' : '保持稳定';
+                const advice = change > 2
+                  ? '建议观望，等待回调机会'
+                  : change > 0
+                    ? '若需求稳定可考虑分批采购'
+                    : change < -2
+                      ? '可考虑逢低适量采购'
+                      : change < 0
+                        ? '可关注后续走势，适时采购'
+                        : '市场观望情绪浓厚，可按需采购';
+
+                return `近7日价格${trend}，涨跌幅 ${change > 0 ? '+' : ''}${change.toFixed(1)}%。${advice}。`;
+              })()}
+            </>
+          ) : (
+            '点击上方任意价格卡片，可查看该品类的详细采购建议和市场分析。'
+          )}
+        </p>
+        <a
+          href="/advice"
+          className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white/15 text-white text-sm font-semibold hover:bg-white/25 transition-fast"
+        >
+          更多采购建议分析
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </a>
+      </section>
+
+      {/* 筛选器 */}
+      <section className="flex flex-wrap gap-3 items-center">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-text-muted font-medium">标准</span>
+          {['国标', '服装标', '欧标', '美标', '日标'].map((s) => (
+            <Chip key={s} label={s} active={standards.includes(s as any)} onClick={() => toggleStandard(s as any)} />
+          ))}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-text-muted font-medium">品类</span>
+          {(['白鹅绒', '灰鹅绒', '白鸭绒', '灰鸭绒', '原料绒', '原料毛'] as const).map((c) => (
+            <Chip
+              key={c}
+              label={c}
+              active={categories.includes(c)}
+              onClick={() => toggleCategory(c)}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-text-muted font-medium">来源</span>
+          {['羽绒金网', '中羽网', '唐贸'].map((src) => (
+            <Chip key={src} label={src} active={sources.includes(src as any)} onClick={() => toggleSource(src as any)} />
+          ))}
+        </div>
+      </section>
+
+      {/* 价格明细表 */}
+      {(() => {
+        // 根据筛选器过滤表格数据
+        const filteredEntries = tableEntries.filter((entry) => {
+          // 标准筛选：entry.standard 已经是中文名称
+          if (standards.length > 0) {
+            if (!standards.includes(entry.standard as any)) return false;
+          }
+
+          // 品类筛选
+          if (categories.length > 0) {
+            if (!categories.includes(entry.category as any)) return false;
+          }
+
+          // 来源筛选：entry.source 已经是中文名称
+          if (sources.length > 0) {
+            if (!sources.includes(entry.source as any)) return false;
+          }
+
+          return true;
+        });
+
+        // 限制展示 15 行
+        const displayEntries = filteredEntries.slice(0, 15);
+        const hasMore = filteredEntries.length > 15;
+
+        return displayEntries.length > 0 ? (
+          <div className="space-y-3">
+            <DataTable entries={displayEntries} />
+            {hasMore && (
+              <div className="flex justify-end">
+                <a
+                  href="/compare"
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary-dark font-medium transition-fast"
+                >
+                  查看更多数据与对比
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </a>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-text-muted bg-surface rounded-lg border border-border">
+            暂无符合筛选条件的数据
+          </div>
+        );
+      })()}
+
+      {/* 行业新闻 */}
+      <section>
+        <h2 className="font-heading text-xl font-bold text-text mb-4 flex items-center gap-2">
+          <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="14 2 14 8 20 8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          行业新闻
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {mockNews.map((news) => (
+            <NewsCard key={news.id} {...news} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,49 @@
+# DownDataDetective Docker Compose Configuration
+# Usage: docker-compose up -d
+
+version: '3.8'
+
+services:
+  # Frontend service (React + Nginx)
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Backend service (FastAPI)
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data:/app/data:ro
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
+
+  # TrendRadar service (News aggregation)
+  trendradar:
+    build:
+      context: ../trendradar
+      dockerfile: docker/Dockerfile
+    volumes:
+      - ../trendradar/config:/app/config:ro
+      - trendradar-output:/app/output
+    environment:
+      - TZ=Asia/Shanghai
+      - AI_API_KEY=${AI_API_KEY:-}
+    restart: unless-stopped
+
+volumes:
+  trendradar-output:
+
+networks:
+  default:
+    name: downdata-network

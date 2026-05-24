@@ -1,0 +1,1497 @@
+{
+  "date": "2026-03-23",
+  "sources": [
+    "cn_down",
+    "cfd",
+    "downmall"
+  ],
+  "quality": {
+    "completeness": 1.0,
+    "consistency": 0.77,
+    "timeliness": 0.8,
+    "accuracy": 1.0,
+    "overall_score": 91.0
+  },
+  "entries": {
+    "FB-WD-95": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 614.04,
+      "price": 3.23,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "FB-WD-90": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 543.52,
+      "price": 3.02,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "FB-WD-85": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 85,
+      "unitPrice": 502.24,
+      "price": 2.95,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "FB-WD-80": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 451.52,
+      "price": 2.82,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.18,
+      "source": "cn_down"
+    },
+    "FB-WD-70": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 390.01,
+      "price": 2.71,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.76,
+      "source": "cn_down"
+    },
+    "FB-WD-60": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 60,
+      "unitPrice": 306.24,
+      "price": 2.55,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "FB-WD-50": {
+      "standard": "FB",
+      "featherType": "WD",
+      "specification": 50,
+      "unitPrice": 248.82,
+      "price": 2.49,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "FB-GD-95": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 597.98,
+      "price": 3.15,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "FB-GD-90": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 529.3,
+      "price": 2.94,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "FB-GD-85": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 85,
+      "unitPrice": 489.1,
+      "price": 2.88,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "FB-GD-80": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 439.28,
+      "price": 2.75,
+      "sevenDayFluctuation": -1.52,
+      "comparedLastYear": 29.72,
+      "source": "cn_down"
+    },
+    "FB-GD-70": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 377.44666666666666,
+      "price": 2.63,
+      "sevenDayFluctuation": -1.55,
+      "comparedLastYear": 30.33,
+      "source": "cn_down"
+    },
+    "FB-GD-60": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 60,
+      "unitPrice": 297.6,
+      "price": 2.48,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "FB-GD-50": {
+      "standard": "FB",
+      "featherType": "GD",
+      "specification": 50,
+      "unitPrice": 241.8,
+      "price": 2.42,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "FB-WG-95": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1040.66,
+      "price": 5.48,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "FB-WG-90": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 921.14,
+      "price": 5.12,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "FB-WG-85": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 85,
+      "unitPrice": 851.18,
+      "price": 5.01,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "FB-WG-80": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 776.56,
+      "price": 4.85,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.66,
+      "source": "cn_down"
+    },
+    "FB-WG-70": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 656.56,
+      "price": 4.69,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.76,
+      "source": "cn_down"
+    },
+    "FB-WG-60": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 60,
+      "unitPrice": 535.68,
+      "price": 4.46,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "FB-WG-50": {
+      "standard": "FB",
+      "featherType": "WG",
+      "specification": 50,
+      "unitPrice": 435.24,
+      "price": 4.35,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "FB-GG-95": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 971.04,
+      "price": 5.11,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "FB-GG-90": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 859.52,
+      "price": 4.78,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "FB-GG-85": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 85,
+      "unitPrice": 794.24,
+      "price": 4.67,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "FB-GG-80": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 723.52,
+      "price": 4.52,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.68,
+      "source": "cn_down"
+    },
+    "FB-GG-70": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 611.32,
+      "price": 4.37,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.82,
+      "source": "cn_down"
+    },
+    "FB-GG-60": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 60,
+      "unitPrice": 498.24,
+      "price": 4.15,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "FB-GG-50": {
+      "standard": "FB",
+      "featherType": "GG",
+      "specification": 50,
+      "unitPrice": 404.82,
+      "price": 4.05,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "US-WD-95": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 606.82,
+      "price": 3.19,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "US-WD-90": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 568.4549999999999,
+      "price": 3.1,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "US-WD-85": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 85,
+      "unitPrice": 516.0,
+      "price": 3.04,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "US-WD-80": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 474.395,
+      "price": 2.91,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.18,
+      "source": "cn_down"
+    },
+    "US-WD-70": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 395.55499999999995,
+      "price": 2.8,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.76,
+      "source": "cn_down"
+    },
+    "US-WD-60": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 60,
+      "unitPrice": 325.38,
+      "price": 2.71,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "US-WD-50": {
+      "standard": "US",
+      "featherType": "WD",
+      "specification": 50,
+      "unitPrice": 261.58,
+      "price": 2.62,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "US-GD-95": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 590.94,
+      "price": 3.11,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "US-GD-90": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 553.115,
+      "price": 3.02,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "US-GD-85": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 85,
+      "unitPrice": 502.5,
+      "price": 2.96,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "US-GD-80": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 460.84000000000003,
+      "price": 2.83,
+      "sevenDayFluctuation": -1.52,
+      "comparedLastYear": 29.72,
+      "source": "cn_down"
+    },
+    "US-GD-70": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 383.53,
+      "price": 2.73,
+      "sevenDayFluctuation": -1.55,
+      "comparedLastYear": 30.33,
+      "source": "cn_down"
+    },
+    "US-GD-60": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 60,
+      "unitPrice": 316.2,
+      "price": 2.64,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "US-GD-50": {
+      "standard": "US",
+      "featherType": "GD",
+      "specification": 50,
+      "unitPrice": 254.2,
+      "price": 2.54,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "US-WG-95": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1028.41,
+      "price": 5.41,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "US-WG-90": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 944.46,
+      "price": 5.25,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "US-WG-85": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 85,
+      "unitPrice": 874.5,
+      "price": 5.14,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "US-WG-80": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 816.28,
+      "price": 5.0,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.66,
+      "source": "cn_down"
+    },
+    "US-WG-70": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 684.9200000000001,
+      "price": 4.85,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.76,
+      "source": "cn_down"
+    },
+    "US-WG-60": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 60,
+      "unitPrice": 569.16,
+      "price": 4.74,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "US-WG-50": {
+      "standard": "US",
+      "featherType": "WG",
+      "specification": 50,
+      "unitPrice": 457.56,
+      "price": 4.58,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "US-GG-95": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 959.62,
+      "price": 5.05,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "US-GG-90": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 881.28,
+      "price": 4.9,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "US-GG-85": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 85,
+      "unitPrice": 816.0,
+      "price": 4.8,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "US-GG-80": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 760.0999999999999,
+      "price": 4.66,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.68,
+      "source": "cn_down"
+    },
+    "US-GG-70": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 641.415,
+      "price": 4.52,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.82,
+      "source": "cn_down"
+    },
+    "US-GG-60": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 60,
+      "unitPrice": 529.38,
+      "price": 4.41,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "US-GG-50": {
+      "standard": "US",
+      "featherType": "GG",
+      "specification": 50,
+      "unitPrice": 425.58,
+      "price": 4.26,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "JP-WD-95": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 646.175,
+      "price": 3.38,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "JP-WD-90": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 571.895,
+      "price": 3.13,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.46,
+      "source": "cn_down"
+    },
+    "JP-WD-85": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 85,
+      "unitPrice": 536.64,
+      "price": 3.16,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 31.25,
+      "source": "cn_down"
+    },
+    "JP-WD-80": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 481.03499999999997,
+      "price": 2.99,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 31.0,
+      "source": "cn_down"
+    },
+    "JP-WD-70": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 402.095,
+      "price": 2.9,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 31.89,
+      "source": "cn_down"
+    },
+    "JP-WD-60": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 60,
+      "unitPrice": 331.76,
+      "price": 2.76,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 33.3,
+      "source": "cn_down"
+    },
+    "JP-WD-50": {
+      "standard": "JP",
+      "featherType": "WD",
+      "specification": 50,
+      "unitPrice": 267.96,
+      "price": 2.68,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 33.93,
+      "source": "cn_down"
+    },
+    "JP-GD-95": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 627.72,
+      "price": 3.29,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "JP-GD-90": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 556.4649999999999,
+      "price": 3.05,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 29.94,
+      "source": "cn_down"
+    },
+    "JP-GD-85": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 85,
+      "unitPrice": 522.6,
+      "price": 3.07,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 31.73,
+      "source": "cn_down"
+    },
+    "JP-GD-80": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 467.3,
+      "price": 2.91,
+      "sevenDayFluctuation": -1.52,
+      "comparedLastYear": 31.55,
+      "source": "cn_down"
+    },
+    "JP-GD-70": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 389.89,
+      "price": 2.82,
+      "sevenDayFluctuation": -1.55,
+      "comparedLastYear": 32.46,
+      "source": "cn_down"
+    },
+    "JP-GD-60": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 60,
+      "unitPrice": 322.4,
+      "price": 2.69,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 33.93,
+      "source": "cn_down"
+    },
+    "JP-GD-50": {
+      "standard": "JP",
+      "featherType": "GD",
+      "specification": 50,
+      "unitPrice": 260.4,
+      "price": 2.6,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 34.56,
+      "source": "cn_down"
+    },
+    "JP-WG-95": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1100.1750000000002,
+      "price": 5.72,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "JP-WG-90": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 956.12,
+      "price": 5.31,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 11.78,
+      "source": "cn_down"
+    },
+    "JP-WG-85": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 85,
+      "unitPrice": 909.48,
+      "price": 5.35,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.32,
+      "source": "cn_down"
+    },
+    "JP-WG-80": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 827.7,
+      "price": 5.14,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 12.22,
+      "source": "cn_down"
+    },
+    "JP-WG-70": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 696.24,
+      "price": 5.01,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 12.58,
+      "source": "cn_down"
+    },
+    "JP-WG-60": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 60,
+      "unitPrice": 580.32,
+      "price": 4.84,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.11,
+      "source": "cn_down"
+    },
+    "JP-WG-50": {
+      "standard": "JP",
+      "featherType": "WG",
+      "specification": 50,
+      "unitPrice": 468.72,
+      "price": 4.69,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.64,
+      "source": "cn_down"
+    },
+    "JP-GG-95": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1034.965,
+      "price": 5.34,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "JP-GG-90": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 892.16,
+      "price": 4.96,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.73,
+      "source": "cn_down"
+    },
+    "JP-GG-85": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 85,
+      "unitPrice": 848.64,
+      "price": 4.99,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 16.32,
+      "source": "cn_down"
+    },
+    "JP-GG-80": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 770.74,
+      "price": 4.79,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 15.28,
+      "source": "cn_down"
+    },
+    "JP-GG-70": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 651.9549999999999,
+      "price": 4.67,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 15.69,
+      "source": "cn_down"
+    },
+    "JP-GG-60": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 60,
+      "unitPrice": 539.76,
+      "price": 4.5,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 16.3,
+      "source": "cn_down"
+    },
+    "JP-GG-50": {
+      "standard": "JP",
+      "featherType": "GG",
+      "specification": 50,
+      "unitPrice": 435.96,
+      "price": 4.36,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 16.85,
+      "source": "cn_down"
+    },
+    "EN-WD-100": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 100,
+      "unitPrice": 627.18,
+      "price": 3.14,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "EN-WD-90": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 522.88,
+      "price": 2.9,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 27.88,
+      "source": "cn_down"
+    },
+    "EN-WD-80": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 438.24,
+      "price": 2.74,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.18,
+      "source": "cn_down"
+    },
+    "EN-WD-70": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 366.24,
+      "price": 2.62,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 29.76,
+      "source": "cn_down"
+    },
+    "EN-WD-60": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 60,
+      "unitPrice": 293.48,
+      "price": 2.45,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "EN-WD-50": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 50,
+      "unitPrice": 229.68,
+      "price": 2.3,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 30.74,
+      "source": "cn_down"
+    },
+    "EN-GD-100": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 100,
+      "unitPrice": 610.77,
+      "price": 3.05,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "EN-GD-90": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 509.2,
+      "price": 2.83,
+      "sevenDayFluctuation": -1.47,
+      "comparedLastYear": 28.35,
+      "source": "cn_down"
+    },
+    "EN-GD-80": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 426.36,
+      "price": 2.66,
+      "sevenDayFluctuation": -1.52,
+      "comparedLastYear": 29.72,
+      "source": "cn_down"
+    },
+    "EN-GD-70": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 356.16,
+      "price": 2.54,
+      "sevenDayFluctuation": -1.55,
+      "comparedLastYear": 30.33,
+      "source": "cn_down"
+    },
+    "EN-GD-60": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 60,
+      "unitPrice": 285.2,
+      "price": 2.38,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "EN-GD-50": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 50,
+      "unitPrice": 223.2,
+      "price": 2.23,
+      "sevenDayFluctuation": -1.59,
+      "comparedLastYear": 31.36,
+      "source": "cn_down"
+    },
+    "EN-WG-100": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 100,
+      "unitPrice": 1062.93,
+      "price": 5.31,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "EN-WG-90": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 886.16,
+      "price": 4.92,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.42,
+      "source": "cn_down"
+    },
+    "EN-WG-80": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 753.72,
+      "price": 4.71,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.66,
+      "source": "cn_down"
+    },
+    "EN-WG-70": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 633.92,
+      "price": 4.53,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.76,
+      "source": "cn_down"
+    },
+    "EN-WG-60": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 60,
+      "unitPrice": 513.36,
+      "price": 4.28,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "EN-WG-50": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 50,
+      "unitPrice": 401.76,
+      "price": 4.02,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 10.93,
+      "source": "cn_down"
+    },
+    "EN-GG-100": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 100,
+      "unitPrice": 991.82,
+      "price": 4.96,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "EN-GG-90": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 826.88,
+      "price": 4.59,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.33,
+      "source": "cn_down"
+    },
+    "EN-GG-80": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 702.24,
+      "price": 4.39,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.68,
+      "source": "cn_down"
+    },
+    "EN-GG-70": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 590.24,
+      "price": 4.22,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 13.82,
+      "source": "cn_down"
+    },
+    "EN-GG-60": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 60,
+      "unitPrice": 477.48,
+      "price": 3.98,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "EN-GG-50": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 50,
+      "unitPrice": 373.68,
+      "price": 3.74,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 14.07,
+      "source": "cn_down"
+    },
+    "GB-WD-70": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-WD-80": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.13,
+      "source": "cfd"
+    },
+    "GB-WD-90": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-WD-95": {
+      "standard": "GB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-GD-70": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-GD-80": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 469.48,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-GD-90": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 563.53,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "GB-GD-95": {
+      "standard": "GB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.11,
+      "source": "cfd"
+    },
+    "GB-WG-70": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.59,
+      "source": "cfd"
+    },
+    "GB-WG-80": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.71,
+      "source": "cfd"
+    },
+    "GB-WG-90": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.63,
+      "source": "cfd"
+    },
+    "GB-WG-95": {
+      "standard": "GB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 1.0,
+      "source": "cfd"
+    },
+    "GB-GG-70": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.67,
+      "source": "cfd"
+    },
+    "GB-GG-80": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.66,
+      "source": "cfd"
+    },
+    "GB-GG-90": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.7,
+      "source": "cfd"
+    },
+    "GB-GG-95": {
+      "standard": "GB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.66,
+      "source": "cfd"
+    },
+    "QB-WD-70": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 70,
+      "unitPrice": 398.71,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-WD-80": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 80,
+      "unitPrice": 483.99,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.13,
+      "source": "cfd"
+    },
+    "QB-WD-90": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 90,
+      "unitPrice": 579.63,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-WD-95": {
+      "standard": "QB",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-GD-70": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 70,
+      "unitPrice": 385.46,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-GD-80": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 80,
+      "unitPrice": 469.48,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-GD-90": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 90,
+      "unitPrice": 563.53,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "QB-GD-95": {
+      "standard": "QB",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.11,
+      "source": "cfd"
+    },
+    "QB-WG-70": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 70,
+      "unitPrice": 690.64,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.59,
+      "source": "cfd"
+    },
+    "QB-WG-80": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 80,
+      "unitPrice": 833.16,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.71,
+      "source": "cfd"
+    },
+    "QB-WG-90": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 90,
+      "unitPrice": 1006.26,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.63,
+      "source": "cfd"
+    },
+    "QB-WG-95": {
+      "standard": "QB",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 1.0,
+      "source": "cfd"
+    },
+    "QB-GG-70": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 70,
+      "unitPrice": 650.43,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.67,
+      "source": "cfd"
+    },
+    "QB-GG-80": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 80,
+      "unitPrice": 775.4,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.66,
+      "source": "cfd"
+    },
+    "QB-GG-90": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 90,
+      "unitPrice": 941.21,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.7,
+      "source": "cfd"
+    },
+    "QB-GG-95": {
+      "standard": "QB",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.66,
+      "source": "cfd"
+    },
+    "EN-WD-95": {
+      "standard": "EN",
+      "featherType": "WD",
+      "specification": 95,
+      "unitPrice": 650.58,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.12,
+      "source": "cfd"
+    },
+    "EN-GD-95": {
+      "standard": "EN",
+      "featherType": "GD",
+      "specification": 95,
+      "unitPrice": 630.46,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.11,
+      "source": "cfd"
+    },
+    "EN-WG-95": {
+      "standard": "EN",
+      "featherType": "WG",
+      "specification": 95,
+      "unitPrice": 1112.71,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 1.0,
+      "source": "cfd"
+    },
+    "EN-GG-95": {
+      "standard": "EN",
+      "featherType": "GG",
+      "specification": 95,
+      "unitPrice": 1055.04,
+      "price": 0,
+      "sevenDayFluctuation": 0,
+      "comparedLastYear": 0.66,
+      "source": "cfd"
+    },
+    "RD-台前-0": {
+      "standard": "RD",
+      "featherType": "台前",
+      "specification": 0,
+      "unitPrice": 360.0,
+      "price": 0,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 0,
+      "source": "downmall"
+    },
+    "RD-贵港-0": {
+      "standard": "RD",
+      "featherType": "贵港",
+      "specification": 0,
+      "unitPrice": 345.0,
+      "price": 0,
+      "sevenDayFluctuation": 1.47,
+      "comparedLastYear": 0,
+      "source": "downmall"
+    },
+    "RD-江苏-0": {
+      "standard": "RD",
+      "featherType": "江苏",
+      "specification": 0,
+      "unitPrice": 43.0,
+      "price": 0,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 0,
+      "source": "downmall"
+    },
+    "RF-广州-0": {
+      "standard": "RF",
+      "featherType": "广州",
+      "specification": 0,
+      "unitPrice": 56.0,
+      "price": 0,
+      "sevenDayFluctuation": 0.0,
+      "comparedLastYear": 0,
+      "source": "downmall"
+    }
+  }
+}
