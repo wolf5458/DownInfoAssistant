@@ -1,13 +1,24 @@
 import { useUIStore } from '../../stores';
+import { useState } from 'react';
 
 export function Header() {
   const theme = useUIStore((state) => state.theme);
   const setTheme = useUIStore((state) => state.setTheme);
   const sidebarMobileOpen = useUIStore((state) => state.sidebarMobileOpen);
   const setSidebarMobileOpen = useUIStore((state) => state.setSidebarMobileOpen);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const toggleTheme = () => {
     setTheme(theme === 'light' ? 'dark' : 'light');
+  };
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      // 跳转到新闻页面并带上搜索词
+      window.location.href = `/news?q=${encodeURIComponent(searchQuery.trim())}`;
+    }
   };
 
   return (
@@ -25,7 +36,7 @@ export function Header() {
         </button>
 
         {/* Logo */}
-        <div className="flex items-center gap-2">
+        <a href="/" className="flex items-center gap-2">
           <div className="w-8 h-8 bg-white/15 rounded-md flex items-center justify-center">
             <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="10" />
@@ -38,16 +49,48 @@ export function Header() {
             <div className="font-heading font-bold text-lg text-white leading-tight">羽绒行情</div>
             <div className="text-xs text-white/60 leading-tight">全能信息助手</div>
           </div>
-        </div>
+        </a>
       </div>
 
-      {/* Center: Search (Desktop) */}
-      <div className="hidden md:flex items-center gap-2 bg-white/12 rounded-md px-3 py-1.5 cursor-pointer hover:bg-white/20 transition-fast">
-        <svg className="w-4 h-4 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-        <span className="text-sm text-white/60">搜索品种、新闻...</span>
+      {/* Center: Search */}
+      <div className="hidden md:flex items-center">
+        {searchOpen ? (
+          <form onSubmit={handleSearch} className="flex items-center gap-2 bg-white/20 rounded-md px-3 py-1.5">
+            <svg className="w-4 h-4 text-white/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜索新闻..."
+              className="bg-transparent text-white text-sm placeholder:text-white/50 outline-none w-48"
+              autoFocus
+              onBlur={() => { if (!searchQuery) setSearchOpen(false); }}
+            />
+            <button
+              type="button"
+              onClick={() => { setSearchOpen(false); setSearchQuery(''); }}
+              className="text-white/60 hover:text-white"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </form>
+        ) : (
+          <button
+            onClick={() => setSearchOpen(true)}
+            className="flex items-center gap-2 bg-white/12 rounded-md px-3 py-1.5 hover:bg-white/20 transition-fast"
+          >
+            <svg className="w-4 h-4 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span className="text-sm text-white/60">搜索品种、新闻...</span>
+          </button>
+        )}
       </div>
 
       {/* Right: Theme Toggle */}

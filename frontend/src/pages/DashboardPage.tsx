@@ -244,24 +244,10 @@ export function DashboardPage() {
       if (trend.length > 0) {
         setTrendData(trend.map(t => ({ date: t.date, price: t.unitPrice })));
       } else {
-        // 模拟数据
-        setTrendData([
-          { date: '2026-02-23', price: 450 },
-          { date: '2026-03-02', price: 455 },
-          { date: '2026-03-09', price: 460 },
-          { date: '2026-03-16', price: 458 },
-          { date: '2026-03-23', price: 461 },
-        ]);
+        setTrendData([]);
       }
     } catch {
-      // 使用模拟数据
-      setTrendData([
-        { date: '2026-02-23', price: 450 },
-        { date: '2026-03-02', price: 455 },
-        { date: '2026-03-09', price: 460 },
-        { date: '2026-03-16', price: 458 },
-        { date: '2026-03-23', price: 461 },
-      ]);
+      setTrendData([]);
     }
   }
 
@@ -316,15 +302,43 @@ export function DashboardPage() {
     return featherTypeMap[featherName] === selectedCard.featherType && spec === selectedCard.spec;
   };
 
-  // Mock 新闻数据
-  const mockNews = [
-    { id: 'n1', category: '行业动态', title: '2026年羽绒行业峰会：绿色供应链成焦点', excerpt: '第十届中国羽绒行业年度峰会于杭州召开，来自全球200余家企业代表围绕可持续采购、动物福利认证及低碳加工等议题展开深入讨论。', source: '中国羽绒信息网', date: '2026-05-22' },
-    { id: 'n2', category: '市场分析', title: '鹅绒价格创年内新高，供给端偏紧格局延续', excerpt: '受养殖端缩减及出口订单增长影响，白鹅绒95%价格突破980元/kg关口。业内人士预计短期内仍有上行空间。', source: '羽绒金网', date: '2026-05-22' },
-    { id: 'n3', category: '科技前沿', title: '纳米级羽绒改性技术突破：保暖性提升30%', excerpt: '东华大学科研团队成功研发基于原子层沉积的羽绒表面改性工艺，在不影响蓬松度的前提下将热阻提升30%。', source: '纺织科技', date: '2026-05-21' },
-    { id: 'n4', category: '政策法规', title: '新版羽绒服装国家标准正式发布', excerpt: 'GB/T 14272-2026《羽绒服装》国家标准正式发布，对羽绒含量标注、检测方法等进行了重要修订。', source: '国家标准委', date: '2026-05-21' },
-    { id: 'n5', category: '行业动态', title: '中国羽绒出口量同比增长15%，欧美市场需求旺盛', excerpt: '据海关总署数据，2026年一季度中国羽绒及其制品出口额达12.3亿美元，同比增长15%。', source: '海关总署', date: '2026-05-20' },
-    { id: 'n6', category: '市场分析', title: '羽绒服品牌加速布局高端市场，鹅绒需求激增', excerpt: '波司登、盟可睐等品牌相继推出高端鹅绒羽绒服系列，带动白鹅绒需求大幅增长。', source: '服装行业协会', date: '2026-05-20' },
-  ];
+  // 新闻数据
+  const [newsItems, setNewsItems] = useState<Array<{
+    id: string;
+    category: string;
+    title: string;
+    excerpt: string;
+    source: string;
+    date: string;
+  }>>([]);
+  const [newsLoading, setNewsLoading] = useState(true);
+
+  // 加载新闻数据
+  useEffect(() => {
+    async function loadNews() {
+      setNewsLoading(true);
+      try {
+        const res = await fetch('/api/news?limit=6');
+        if (res.ok) {
+          const data = await res.json();
+          const items = (data.items || []).map((item: any) => ({
+            id: item.id,
+            category: item.category || '行业动态',
+            title: item.title,
+            excerpt: item.summary || '',
+            source: item.source,
+            date: item.publishedAt,
+          }));
+          setNewsItems(items);
+        }
+      } catch (error) {
+        console.error('加载新闻失败:', error);
+      } finally {
+        setNewsLoading(false);
+      }
+    }
+    loadNews();
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -618,17 +632,45 @@ export function DashboardPage() {
 
       {/* 行业新闻 */}
       <section>
-        <h2 className="font-heading text-xl font-bold text-text mb-4 flex items-center gap-2">
-          <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points="14 2 14 8 20 8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          行业新闻
-        </h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-heading text-xl font-bold text-text flex items-center gap-2">
+            <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="14 2 14 8 20 8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            行业新闻
+          </h2>
+          <a
+            href="/news"
+            className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary-dark font-medium transition-fast"
+          >
+            查看全部新闻
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </a>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {mockNews.map((news) => (
-            <NewsCard key={news.id} {...news} />
-          ))}
+          {newsLoading ? (
+            // 加载骨架屏
+            [1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="bg-surface rounded-lg border border-border p-5">
+                <div className="skeleton h-3 w-20 mb-2 rounded"></div>
+                <div className="skeleton h-5 w-full mb-2 rounded"></div>
+                <div className="skeleton h-4 w-full mb-1 rounded"></div>
+                <div className="skeleton h-4 w-3/4 mb-3 rounded"></div>
+                <div className="skeleton h-3 w-24 rounded"></div>
+              </div>
+            ))
+          ) : newsItems.length > 0 ? (
+            newsItems.map((news) => (
+              <NewsCard key={news.id} {...news} />
+            ))
+          ) : (
+            <div className="col-span-3 p-8 text-center text-text-muted">
+              暂无新闻数据
+            </div>
+          )}
         </div>
       </section>
     </div>

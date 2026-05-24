@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { useUIStore, useNewsStore } from '../../stores';
 import { cn } from '../../utils';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 // 导航项配置（badge 将动态设置）
 const getNavItems = (newsCount?: number) => [

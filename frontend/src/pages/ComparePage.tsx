@@ -50,7 +50,7 @@ export function ComparePage() {
       setLoading(true);
       try {
         const knownDates = [
-          '2026-05-23', '2026-05-22', '2026-05-21', '2026-05-20', '2026-05-19',
+          '2026-05-24', '2026-05-23', '2026-05-22', '2026-05-21', '2026-05-20', '2026-05-19',
           '2026-05-18', '2026-05-17', '2026-05-16', '2026-05-15', '2026-05-12',
           '2026-05-10', '2026-05-08', '2026-05-05', '2026-04-28', '2026-04-25',
           '2026-04-20', '2026-03-23', '2026-03-20', '2026-03-13', '2026-03-12',
@@ -89,15 +89,11 @@ export function ComparePage() {
           data.push({ name: item.name, values, dates: validDates });
         }
 
-        if (data.length > 0 && validDates.length > 0) {
-          setChartData(data);
-        } else {
-          // 回退到模拟数据
-          setChartData(generateMockCompareData(enabledItems));
-        }
+        // 设置数据（可能为空）
+        setChartData(data);
       } catch (error) {
         console.error('加载对比数据失败:', error);
-        setChartData(generateMockCompareData(items.filter(i => i.enabled)));
+        setChartData([]);
       } finally {
         setLoading(false);
       }
@@ -105,18 +101,6 @@ export function ComparePage() {
 
     loadCompareData();
   }, [items]);
-
-  function generateMockCompareData(enabledItems: CompareItem[]): { name: string; values: number[]; dates: string[] }[] {
-    const dates = ['02-03', '02-10', '02-17', '02-24', '03-03', '03-10', '03-17', '03-23'];
-    return enabledItems.map(item => ({
-      name: item.name,
-      values: dates.map(() => {
-        const basePrice = item.category === 'WG' || item.category === 'GG' ? 900 : 450;
-        return Math.round((basePrice + (Math.random() - 0.5) * basePrice * 0.1) * 100) / 100;
-      }),
-      dates
-    }));
-  }
 
   function toggleItem(id: string) {
     const enabledCount = items.filter(i => i.enabled).length;

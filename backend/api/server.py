@@ -1,13 +1,15 @@
 # Backend API for DownInfoAssistant
 # FastAPI server to serve unified price data and news
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict
 from datetime import datetime, timedelta
 import json
 import os
+import hashlib
+import secrets
 from pathlib import Path
 import sys
 
@@ -44,6 +46,39 @@ app.add_middleware(
 
 # 数据目录配置（JSON 备份）
 DATA_DIR = _BACKEND_DIR / "data"
+
+# ============== 管理员认证 ==============
+
+# 管理员密码（从环境变量读取，默认为 admin123）
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
+
+# 简单的 token 存储（生产环境应使用 Redis 等）
+_admin_tokens: Dict[str, datetime] = {}
+
+
+def verify_admin_token(authorization: Optional[str] = Header(None)) -> bool:
+    """验证管理员 token"""
+    if not authorization:
+        raise HTTPException(status_code=401, detail="未提供认证信息")
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="无效的认证格式")
+
+    token = authorization[7:]  # 去掉 "Bearer " 前缀
+
+    if token not in _admin_tokens:
+        raise HTTPException(status_code=401, detail="无效的 token")
+
+    # 检查是否过期（24小时）
+    if datetime.now() - _admin_tokens[token] > timedelta(hours=24):
+        del _admin_tokens[token]
+        raise HTTPException(status_code=401, detail="token 已过期")
+
+    return True
+
+
+class LoginRequest(BaseModel):
+    password: str
 
 
 # ============== 数据模型 (统一格式) ==============
@@ -399,9 +434,61 @@ async def get_news(
     }
 
 
+@app.get("/api/news/{news_id}")
+async def get_news_detail(news_id: int):
+    """获取单条新闻详情"""
+    from database import get_connection as db_get_conn
+
+    with db_get_conn() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM news WHERE id = ?", (news_id,))
+        row = cursor.fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="新闻不存在")
+
+    item = dict(row)
+    tags = item.get("tags", "[]")
+    if isinstance(tags, str):
+        try:
+            tags = json.loads(tags)
+        except:
+            tags = []
+
+    return {
+        "id": str(item.get("id", "")),
+        "title": item.get("title", ""),
+        "content": item.get("content") or "",
+        "excerpt": item.get("excerpt", ""),
+        "category": item.get("category", ""),
+        "source": item.get("source", ""),
+        "sourceUrl": item.get("source_url", ""),
+        "publishedAt": item.get("published_at", ""),
+        "tags": tags,
+    }
+
+
 @app.get("/api/advice")
 async def get_advice():
     """获取采购建议（基于价格数据 + AI 分析）"""
+    # 使用新的 AI 采购建议服务
+    try:
+        sys.path.insert(0, str(_BACKEND_DIR))
+        from advice_service import generate_ai_purchase_advices
+
+        advices = generate_ai_purchase_advices()
+
+        # 转换格式以匹配前端
+        return advices
+
+    except Exception as e:
+        print(f"AI 建议生成失败: {e}")
+        # 回退到规则建议
+        return _get_rule_based_advices()
+
+
+def _get_rule_based_advices():
+    """规则建议（AI 失败时的回退）"""
     latest_date = get_latest_price_date()
     if not latest_date:
         return []
@@ -411,45 +498,9 @@ async def get_advice():
         return []
 
     entries = data.get("entries", {})
-
-    # 主要品种的价格摘要
-    key_skus = ['FB-WG-95', 'FB-WG-90', 'FB-WD-95', 'FB-WD-90', 'FB-GD-90', 'FB-GG-90']
-    price_summary = []
-    for sku in key_skus:
-        if sku in entries:
-            e = entries[sku]
-            ft_name = FEATHER_TYPE_NAMES.get(e.get("featherType", ""), "")
-            change = e.get("sevenDayFluctuation", 0)
-            direction = "上涨" if change > 0 else "下跌" if change < 0 else "持平"
-            price_summary.append(
-                f"{ft_name}{e.get('specification', 0)}%: "
-                f"{e.get('unitPrice', 0):.0f}元/kg({direction}{abs(change):.1f}%)"
-            )
-
-    # 尝试 AI 分析
-    ai_advice = None
-    try:
-        ai_advice = await _call_ai_for_advice(latest_date, price_summary)
-    except Exception:
-        pass
-
-    # 构建建议列表
     advices = []
 
-    # 基于 AI 分析的建议
-    if ai_advice:
-        advices.append({
-            "id": "ai-1",
-            "type": "insight",
-            "title": "AI 市场分析",
-            "content": ai_advice,
-            "category": "综合",
-            "priority": "high",
-            "createdAt": latest_date,
-            "source": "AI"
-        })
-
-    # 基于数据规则的建议
+    key_skus = ['FB-WG-90', 'FB-WD-90', 'FB-GD-90', 'FB-GG-90']
     for sku in key_skus:
         if sku in entries:
             e = entries[sku]
@@ -467,7 +518,7 @@ async def get_advice():
                     "category": ft_name,
                     "priority": "high" if change < -3 else "medium",
                     "createdAt": latest_date,
-                    "source": "规则"
+                    "actionable": True
                 })
             elif change > 3:
                 advices.append({
@@ -478,57 +529,10 @@ async def get_advice():
                     "category": ft_name,
                     "priority": "high",
                     "createdAt": latest_date,
-                    "source": "规则"
+                    "actionable": True
                 })
 
-    # 如果没有 AI 建议，提供默认建议
-    if not ai_advice:
-        advices.insert(0, {
-            "id": "default-1",
-            "type": "recommend",
-            "title": "多源数据综合分析",
-            "content": f"当前数据来自{len(data.get('sources', []))}个来源，质量评分{data.get('quality', {}).get('overall_score', 0)}%。白鸭绒90%价格{entries.get('FB-WD-90', {}).get('unitPrice', 0):.0f}元/kg，白鹅绒95%价格{entries.get('FB-WG-95', {}).get('unitPrice', 0):.0f}元/kg。AI 深度分析需要 LLM 服务支持。",
-            "category": "综合",
-            "priority": "medium",
-            "createdAt": latest_date,
-            "source": "系统"
-        })
-
     return advices
-
-
-async def _call_ai_for_advice(date: str, price_summary: list) -> Optional[str]:
-    """调用 AI 生成采购建议"""
-    import urllib.request
-
-    prompt = f"""你是羽绒行业资深分析师。基于以下{date}日的价格数据，给出3条简短采购建议（共100字以内）：
-{chr(10).join(price_summary)}
-请从供需、季节性、风险三个角度分别给出建议。"""
-
-    req_data = json.dumps({
-        "model": "step-3.5-flash",
-        "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 200
-    }).encode('utf-8')
-
-    req = urllib.request.Request(
-        'https://chatapi.stepfun.com/chatapi/v1/chat/completions',
-        data=req_data,
-        headers={
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer REVOKED_AI_API_KEY'
-        }
-    )
-
-    import asyncio
-    loop = asyncio.get_event_loop()
-
-    def _fetch():
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            result = json.loads(resp.read().decode('utf-8'))
-            return result['choices'][0]['message']['content']
-
-    return await loop.run_in_executor(None, _fetch)
 
 
 @app.get("/api/knowledge")
@@ -573,6 +577,297 @@ async def health_check():
         "latest_price_date": get_latest_price_date(),
         "total_dates": len(get_all_price_dates())
     }
+
+
+# ============== 信息源管理 API ==============
+
+@app.get("/api/sources")
+async def list_sources(
+    status: Optional[str] = Query(default=None, description="状态: active, pending, all")
+):
+    """获取信息源列表"""
+    try:
+        from source_discovery import get_active_sources, get_pending_sources, init_source_table
+
+        init_source_table()
+
+        if status == "pending":
+            sources = get_pending_sources()
+        elif status == "active":
+            sources = get_active_sources()
+        else:
+            # 返回所有
+            active = get_active_sources()
+            pending = get_pending_sources()
+            sources = active + pending
+
+        return {
+            "total": len(sources),
+            "sources": sources
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取信息源失败: {e}")
+
+
+@app.post("/api/sources/discover")
+async def discover_sources(max_per_seed: int = Query(default=5, ge=1, le=20)):
+    """运行信息源发现"""
+    try:
+        from source_discovery import run_discovery, init_source_table
+
+        init_source_table()
+
+        # 在后台运行发现
+        import threading
+        thread = threading.Thread(target=run_discovery, args=(max_per_seed,))
+        thread.start()
+
+        return {
+            "status": "started",
+            "message": f"信息源发现已启动，每个种子源最多发现 {max_per_seed} 个新源"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"启动发现失败: {e}")
+
+
+@app.post("/api/sources/{source_id}/approve")
+async def approve_source(source_id: int):
+    """批准信息源（启用）"""
+    try:
+        from database import get_connection
+
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE news_sources
+                SET status = 'active'
+                WHERE id = ?
+            """, (source_id,))
+            conn.commit()
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail="信息源不存在")
+
+            return {"status": "approved", "source_id": source_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批准失败: {e}")
+
+
+@app.post("/api/sources/{source_id}/reject")
+async def reject_source(source_id: int):
+    """拒绝信息源（禁用）"""
+    try:
+        from database import get_connection
+
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                UPDATE news_sources
+                SET status = 'rejected'
+                WHERE id = ?
+            """, (source_id,))
+            conn.commit()
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail="信息源不存在")
+
+            return {"status": "rejected", "source_id": source_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"拒绝失败: {e}")
+
+
+@app.delete("/api/sources/{source_id}")
+async def delete_source(source_id: int):
+    """删除信息源"""
+    try:
+        from database import get_connection
+
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM news_sources WHERE id = ?", (source_id,))
+            conn.commit()
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail="信息源不存在")
+
+            return {"status": "deleted", "source_id": source_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除失败: {e}")
+
+
+# ============== 管理员 API ==============
+
+@app.post("/api/admin/login")
+async def admin_login(request: LoginRequest):
+    """管理员登录"""
+    if request.password != ADMIN_PASSWORD:
+        raise HTTPException(status_code=401, detail="密码错误")
+
+    # 生成 token
+    token = secrets.token_urlsafe(32)
+    _admin_tokens[token] = datetime.now()
+
+    return {"token": token, "message": "登录成功"}
+
+
+@app.get("/api/admin/status")
+async def get_admin_status(authorization: Optional[str] = Header(None)):
+    """获取系统状态（需要认证）"""
+    verify_admin_token(authorization)
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+
+        # 价格数据条数
+        cursor.execute("SELECT COUNT(*) as count FROM prices")
+        price_count = cursor.fetchone()['count']
+
+        # 新闻数量
+        cursor.execute("SELECT COUNT(*) as count FROM news")
+        news_count = cursor.fetchone()['count']
+
+        # 信息源统计
+        cursor.execute("SELECT COUNT(*) as count FROM news_sources WHERE status = 'active'")
+        active_sources = cursor.fetchone()['count']
+
+        cursor.execute("SELECT COUNT(*) as count FROM news_sources WHERE status = 'pending'")
+        pending_sources = cursor.fetchone()['count']
+
+    return {
+        "priceDataCount": price_count,
+        "newsCount": news_count,
+        "activeSources": active_sources,
+        "pendingSources": pending_sources,
+        "latestPriceDate": get_latest_price_date(),
+    }
+
+
+@app.get("/api/admin/sources")
+async def admin_list_sources(
+    status: Optional[str] = Query(default=None),
+    authorization: Optional[str] = Header(None)
+):
+    """管理员获取信息源列表"""
+    verify_admin_token(authorization)
+    return await list_sources(status)
+
+
+@app.post("/api/admin/sources/discover")
+async def admin_discover_sources(
+    max_per_seed: int = Query(default=5),
+    authorization: Optional[str] = Header(None)
+):
+    """管理员运行信息源发现"""
+    verify_admin_token(authorization)
+    return await discover_sources(max_per_seed)
+
+
+@app.post("/api/admin/sources/{source_id}/approve")
+async def admin_approve_source(source_id: int, authorization: Optional[str] = Header(None)):
+    """管理员批准信息源"""
+    verify_admin_token(authorization)
+    return await approve_source(source_id)
+
+
+@app.post("/api/admin/sources/{source_id}/reject")
+async def admin_reject_source(source_id: int, authorization: Optional[str] = Header(None)):
+    """管理员拒绝信息源"""
+    verify_admin_token(authorization)
+    return await reject_source(source_id)
+
+
+@app.delete("/api/admin/sources/{source_id}")
+async def admin_delete_source(source_id: int, authorization: Optional[str] = Header(None)):
+    """管理员删除信息源"""
+    verify_admin_token(authorization)
+    return await delete_source(source_id)
+
+
+@app.post("/api/admin/collect")
+async def admin_collect_data(
+    sources: Optional[str] = Query(default=None),
+    authorization: Optional[str] = Header(None)
+):
+    """管理员手动触发数据采集
+
+    sources 参数：
+    - prices 或留空：采集价格数据
+    - news：采集新闻数据
+    - all：采集全部
+    """
+    verify_admin_token(authorization)
+
+    results = []
+
+    try:
+        import subprocess
+
+        # 1. 价格数据采集
+        if not sources or sources in ["prices", "all"]:
+            cmd = ["python3", str(_PROJECT_ROOT / "unified_fetcher.py"), "fetch"]
+            result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(_PROJECT_ROOT))
+            if result.returncode == 0:
+                results.append("价格数据采集成功")
+            else:
+                results.append(f"价格数据采集失败: {result.stderr[:100]}")
+
+        # 2. 新闻数据采集（复用 TrendRadar）
+        if sources in ["news", "all"] or not sources:
+            from news_collector import collect_news
+            news_count = len(collect_news(use_trendradar_db=False, use_industry_sites=True))
+            results.append(f"新闻采集成功，共 {news_count} 条")
+
+        return {"status": "success", "message": " | ".join(results)}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"采集失败: {e}")
+
+
+# ============== 行业报告 API ==============
+
+@app.get("/api/reports")
+async def list_reports(limit: int = Query(default=10, ge=1, le=50)):
+    """获取历史报告列表"""
+    try:
+        from report_generator import list_reports
+        reports = list_reports(limit)
+        return {"total": len(reports), "reports": reports}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取报告列表失败: {e}")
+
+
+@app.get("/api/reports/{date}")
+async def get_report(date: str):
+    """获取报告内容"""
+    try:
+        from report_generator import get_report_content
+        content = get_report_content(date)
+        if not content:
+            raise HTTPException(status_code=404, detail="报告不存在")
+        return {"date": date, "content": content}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取报告失败: {e}")
+
+
+@app.post("/api/admin/reports/generate")
+async def generate_report(authorization: Optional[str] = Header(None)):
+    """管理员生成报告"""
+    verify_admin_token(authorization)
+
+    try:
+        from report_generator import generate_daily_report
+        file_path = generate_daily_report()
+        return {"status": "success", "path": file_path}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成报告失败: {e}")
 
 
 if __name__ == "__main__":

@@ -178,52 +178,17 @@ CORE_KNOWLEDGE = [
 
 
 # ═══════════════════════════════════════════════════════════════
-# AI 辅助提取（可选）
+# AI 辅助提取（使用统一 AI 服务）
 # ═══════════════════════════════════════════════════════════════
 
-AI_CONFIG = {
-    "MODEL": "deepseek/deepseek-chat",
-    "API_KEY": os.environ.get("AI_API_KEY", ""),
-}
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ai_service import AI_CONFIG, extract_knowledge as ai_extract_knowledge_internal
 
 
 def ai_extract_knowledge(text: str, source: str = "") -> Optional[Dict]:
     """使用 AI 从文本中提取结构化知识"""
-    if not AI_CONFIG["API_KEY"]:
-        return None
-
-    try:
-        from litellm import completion
-
-        prompt = f"""请从以下文本中提取羽绒行业知识，返回 JSON 格式：
-{{"title": "标题", "content": "内容摘要", "category": "行业标准/技术资料/检测方法/政策法规/加工工艺/市场知识", "tags": ["标签1", "标签2"]}}
-
-文本来源：{source}
-文本内容：
-{text[:2000]}
-
-只返回 JSON，不要其他内容。"""
-
-        response = completion(
-            model=AI_CONFIG["MODEL"],
-            messages=[{"role": "user", "content": prompt}],
-            api_key=AI_CONFIG["API_KEY"],
-            temperature=0.5,
-            max_tokens=1000,
-        )
-
-        content = response.choices[0].message.content.strip()
-        if "```" in content:
-            content = re.search(r'```(?:json)?\s*([\s\S]+?)\s*```', content)
-            if content:
-                content = content.group(1)
-
-        result = json.loads(content)
-        return result
-
-    except Exception as e:
-        print(f"AI 提取失败: {e}")
-        return None
+    return ai_extract_knowledge_internal(text, source)
 
 
 # ═══════════════════════════════════════════════════════════════

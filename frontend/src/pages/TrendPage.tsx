@@ -78,12 +78,12 @@ export function TrendPage() {
         if (data.length > 0) {
           setTrendData(data.map(d => ({ date: d.date, price: d.unitPrice })));
         } else {
-          // 回退到模拟数据
-          setTrendData(generateMockTrendData(period));
+          // 无数据时显示空数组
+          setTrendData([]);
         }
       } catch (error) {
         console.error('加载趋势数据失败:', error);
-        setTrendData(generateMockTrendData(period));
+        setTrendData([]);
       } finally {
         setLoading(false);
       }
@@ -91,24 +91,6 @@ export function TrendPage() {
 
     loadTrendData();
   }, [standard, category, spec, period]);
-
-  function generateMockTrendData(days: number): { date: string; price: number }[] {
-    const data = [];
-    const basePrice = category.includes('鹅绒') ? 900 : 450;
-    const today = new Date();
-
-    for (let i = days; i >= 0; i--) {
-      const date = new Date(today);
-      date.setDate(date.getDate() - i);
-      const randomChange = (Math.random() - 0.48) * basePrice * 0.02;
-      const price = basePrice + randomChange + (days - i) * basePrice * 0.001;
-      data.push({
-        date: date.toISOString().split('T')[0],
-        price: Math.round(price * 100) / 100
-      });
-    }
-    return data;
-  }
 
   // 统计信息
   const currentPrice = trendData.length > 0 ? trendData[trendData.length - 1].price : 0;

@@ -1,7 +1,34 @@
-// 采购建议页面
+// 采购建议页面 - 增强版
+// 包含多维度分析、图表可视化、新闻关联
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Chip } from '../components/price';
+
+interface ChartData {
+  sku: string;
+  dates: string[];
+  prices: number[];
+  fluctuations: number[];
+}
+
+interface Analysis {
+  seasonal?: {
+    season: string;
+    position: string;
+    analysis: string;
+    reference_range: [number, number];
+  };
+  trend?: {
+    trend: string;
+    slope: number;
+    volatility: number;
+    recent_high: number;
+    recent_low: number;
+    avg_price: number;
+  };
+  current_price?: number;
+  yoy_change?: number;
+}
 
 interface Advice {
   id: string;
@@ -12,57 +39,16 @@ interface Advice {
   priority: 'high' | 'medium' | 'low';
   createdAt: string;
   actionable?: boolean;
+  reasons?: string[];
+  sku?: string;
+  target_price?: number;
+  risk_level?: 'low' | 'medium' | 'high';
+  action_items?: string[];
+  chart_data?: ChartData;
+  analysis?: Analysis;
+  key_factors?: string[];
+  related_news?: Array<{ title: string; source: string; date: string }>;
 }
-
-const mockAdvices: Advice[] = [
-  {
-    id: '1',
-    type: 'recommend',
-    title: '白鸭绒90%：逢低适量采购',
-    content: '当前白鸭绒90%价格处于近30日相对低位（¥461/kg），较上月同期下降2.3%。根据历史季节性规律，5-6月为淡季尾声，建议在价格回落期适量采购，为下半年旺季备货。建议采购量：月均用量的20-30%。',
-    category: '白鸭绒',
-    priority: 'high',
-    createdAt: '2026-05-22',
-    actionable: true,
-  },
-  {
-    id: '2',
-    type: 'warning',
-    title: '白鹅绒95%：建议观望',
-    content: '白鹅绒95%价格连续3周上涨，当前¥1,041/kg为近90日最高点。上游养殖端存栏量下降，供给偏紧格局短期难以改变。建议暂缓大额采购，关注6月养殖端补栏情况，待价格回调后再行决策。',
-    category: '白鹅绒',
-    priority: 'high',
-    createdAt: '2026-05-22',
-    actionable: true,
-  },
-  {
-    id: '3',
-    type: 'insight',
-    title: '灰鸭绒与白鸭绒价差收窄',
-    content: '近两周灰鸭绒与白鸭绒价差从¥15/kg收窄至¥8/kg，主要因下游羽绒服品牌对灰鸭绒接受度提升。若价差继续收窄至¥5以内，可考虑增加灰鸭绒采购比例以降低成本。',
-    category: '灰鸭绒',
-    priority: 'medium',
-    createdAt: '2026-05-21',
-  },
-  {
-    id: '4',
-    type: 'insight',
-    title: '出口订单回暖信号',
-    content: '据海关数据，4月羽绒出口量环比增长8%，其中对欧出口增长12%。出口回暖可能带动国内价格上行，建议关注出口企业采购动态，提前锁定部分货源。',
-    category: '市场',
-    priority: 'medium',
-    createdAt: '2026-05-20',
-  },
-  {
-    id: '5',
-    type: 'recommend',
-    title: '鹅绒采购可关注匈牙利货源',
-    content: '匈牙利鹅绒品质优良，当前进口价格较国产低约5-8%。若采购量较大（>500kg），可考虑进口渠道。需注意进口周期（约30-45天）及汇率波动风险。',
-    category: '白鹅绒',
-    priority: 'low',
-    createdAt: '2026-05-19',
-  },
-];
 
 const typeIcons = {
   recommend: (
@@ -94,24 +80,177 @@ const priorityColors = {
   low: 'bg-neutral text-white',
 };
 
+const riskColors = {
+  low: 'text-up bg-up/10',
+  medium: 'text-amber-600 bg-amber-100',
+  high: 'text-down bg-down/10',
+};
+
+// 简易折线图组件
+function MiniChart({ data, height = 60 }: { data: ChartData; height?: number }) {
+  if (!data || !data.prices || data.prices.length === 0) {
+    return <div className="text-xs text-text-muted">暂无图表数据</div>;
+  }
+
+  const prices = data.prices.filter(p => p > 0);
+  if (prices.length === 0) {
+    return <div className="text-xs text-text-muted">暂无有效数据</div>;
+  }
+
+  const max = Math.max(...prices);
+  const min = Math.min(...prices);
+  const range = max - min || 1;
+  const width = 100;
+  const pointWidth = width / (prices.length - 1 || 1);
+
+  const points = prices.map((price, i) => {
+    const x = i * pointWidth;
+    const y = height - ((price - min) / range) * (height - 10) - 5;
+    return `${x},${y}`;
+  }).join(' ');
+
+  const trend = prices[prices.length - 1] > prices[0] ? 'up' : prices[prices.length - 1] < prices[0] ? 'down' : 'stable';
+  const trendColor = trend === 'up' ? '#2D6A4F' : trend === 'down' ? '#B5383B' : '#6B7280';
+
+  return (
+    <div className="relative">
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+        <polyline
+          fill="none"
+          stroke={trendColor}
+          strokeWidth="2"
+          points={points}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="flex justify-between text-xs text-text-muted mt-1">
+        <span>¥{min.toFixed(0)}</span>
+        <span className="font-medium" style={{ color: trendColor }}>
+          {trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→'} {((prices[prices.length - 1] - prices[0]) / prices[0] * 100).toFixed(1)}%
+        </span>
+        <span>¥{max.toFixed(0)}</span>
+      </div>
+    </div>
+  );
+}
+
+// 分析详情组件
+function AnalysisCard({ analysis }: { analysis: Analysis }) {
+  if (!analysis) return null;
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 pt-4 border-t border-border">
+      {/* 当前价格 */}
+      {analysis.current_price && (
+        <div className="text-center">
+          <div className="text-xs text-text-muted mb-1">当前价格</div>
+          <div className="font-heading font-bold text-lg text-text">
+            ¥{analysis.current_price.toFixed(0)}
+          </div>
+        </div>
+      )}
+
+      {/* 同比变化 */}
+      {analysis.yoy_change !== undefined && (
+        <div className="text-center">
+          <div className="text-xs text-text-muted mb-1">同比</div>
+          <div className={`font-heading font-bold text-lg ${analysis.yoy_change > 0 ? 'text-up' : analysis.yoy_change < 0 ? 'text-down' : 'text-text-muted'}`}>
+            {analysis.yoy_change > 0 ? '+' : ''}{analysis.yoy_change.toFixed(1)}%
+          </div>
+        </div>
+      )}
+
+      {/* 季节性 */}
+      {analysis.seasonal && (
+        <div className="text-center">
+          <div className="text-xs text-text-muted mb-1">季节</div>
+          <div className="font-heading font-bold text-lg text-text">
+            {analysis.seasonal.season}
+          </div>
+          <div className="text-xs text-text-muted">{analysis.seasonal.position}</div>
+        </div>
+      )}
+
+      {/* 趋势 */}
+      {analysis.trend && (
+        <div className="text-center">
+          <div className="text-xs text-text-muted mb-1">趋势</div>
+          <div className={`font-heading font-bold text-lg ${
+            analysis.trend.trend.includes('上涨') ? 'text-up' :
+            analysis.trend.trend.includes('下跌') ? 'text-down' : 'text-text-muted'
+          }`}>
+            {analysis.trend.trend}
+          </div>
+          <div className="text-xs text-text-muted">波动 {analysis.trend.volatility.toFixed(1)}%</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdvicePage() {
+  const [advices, setAdvices] = useState<Advice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'recommend' | 'warning' | 'insight'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('全部');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const categories = ['全部', '白鸭绒', '白鹅绒', '灰鸭绒', '市场'];
+  useEffect(() => {
+    async function fetchAdvices() {
+      try {
+        setLoading(true);
+        const res = await fetch('/api/advice');
+        if (!res.ok) throw new Error('获取采购建议失败');
+        const data = await res.json();
+        setAdvices(data);
+        setError(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '获取数据失败');
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchAdvices();
+  }, []);
 
-  const filteredAdvices = mockAdvices.filter(advice => {
+  const categories = ['全部', ...new Set(advices.map(a => a.category))];
+
+  const filteredAdvices = advices.filter(advice => {
     if (filter !== 'all' && advice.type !== filter) return false;
     if (categoryFilter !== '全部' && advice.category !== categoryFilter) return false;
     return true;
   });
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-text-muted">加载中...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-down/10 border border-down/20 rounded-lg p-6 text-center">
+        <p className="text-down">{error}</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="mt-4 px-4 py-2 bg-primary text-white rounded-md hover:bg-primary-dark transition-fast"
+        >
+          重试
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-3xl text-text">采购建议</h1>
         <span className="text-sm text-text-muted">
-          基于 AI 分析 · 更新于 {new Date().toLocaleDateString('zh-CN')}
+          基于 AI 多维度分析 · 更新于 {new Date().toLocaleDateString('zh-CN')}
         </span>
       </div>
 
@@ -134,44 +273,132 @@ export function AdvicePage() {
 
       {/* 建议列表 */}
       <div className="space-y-4">
-        {filteredAdvices.map((advice) => (
-          <article
-            key={advice.id}
-            className="bg-surface rounded-lg border border-border p-5 shadow-sm hover:shadow-md transition-normal"
-          >
-            <div className="flex items-start gap-4">
-              {/* 类型图标 */}
-              <div className={`flex-shrink-0 p-2 rounded-lg ${typeColors[advice.type]}`}>
-                {typeIcons[advice.type]}
-              </div>
+        {filteredAdvices.map((advice) => {
+          const isExpanded = expandedId === advice.id;
 
-              {/* 内容 */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className={`text-xs px-2 py-0.5 rounded font-medium ${priorityColors[advice.priority]}`}>
-                    {advice.priority === 'high' ? '高优先' : advice.priority === 'medium' ? '中优先' : '低优先'}
-                  </span>
-                  <span className="text-xs text-text-muted">{advice.category}</span>
-                  <span className="text-xs text-text-muted">{advice.createdAt}</span>
+          return (
+            <article
+              key={advice.id}
+              className="bg-surface rounded-lg border border-border p-5 shadow-sm hover:shadow-md transition-normal"
+            >
+              <div className="flex items-start gap-4">
+                {/* 类型图标 */}
+                <div className={`flex-shrink-0 p-2 rounded-lg ${typeColors[advice.type]}`}>
+                  {typeIcons[advice.type]}
                 </div>
-                <h3 className="font-heading text-lg font-bold text-text mb-2">{advice.title}</h3>
-                <p className="text-sm text-text-secondary leading-relaxed">{advice.content}</p>
 
-                {/* 操作按钮 */}
-                {advice.actionable && (
-                  <div className="mt-4 flex gap-2">
-                    <button className="px-4 py-2 rounded-md bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-fast">
-                      查看详情
-                    </button>
-                    <button className="px-4 py-2 rounded-md border border-border text-text-secondary text-sm font-medium hover:border-primary hover:text-primary transition-fast">
-                      忽略
-                    </button>
+                {/* 内容 */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <span className={`text-xs px-2 py-0.5 rounded font-medium ${priorityColors[advice.priority]}`}>
+                      {advice.priority === 'high' ? '高优先' : advice.priority === 'medium' ? '中优先' : '低优先'}
+                    </span>
+                    <span className="text-xs text-text-muted">{advice.category}</span>
+                    {advice.risk_level && (
+                      <span className={`text-xs px-2 py-0.5 rounded ${riskColors[advice.risk_level]}`}>
+                        风险: {advice.risk_level === 'low' ? '低' : advice.risk_level === 'medium' ? '中' : '高'}
+                      </span>
+                    )}
+                    {advice.target_price && (
+                      <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary">
+                        目标价: ¥{advice.target_price}
+                      </span>
+                    )}
+                    <span className="text-xs text-text-muted">{advice.createdAt}</span>
                   </div>
-                )}
+
+                  <h3 className="font-heading text-lg font-bold text-text mb-2">{advice.title}</h3>
+                  <p className="text-sm text-text-secondary leading-relaxed">{advice.content}</p>
+
+                  {/* 原因列表 */}
+                  {advice.reasons && advice.reasons.length > 0 && (
+                    <div className="mt-3">
+                      <div className="text-xs font-medium text-text-muted mb-1">分析依据:</div>
+                      <div className="flex flex-wrap gap-2">
+                        {advice.reasons.map((reason, i) => (
+                          <span key={i} className="text-xs px-2 py-1 rounded bg-border text-text-secondary">
+                            {reason}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 关键因素 */}
+                  {advice.key_factors && advice.key_factors.length > 0 && (
+                    <div className="mt-3">
+                      <div className="text-xs font-medium text-text-muted mb-1">关键因素:</div>
+                      <div className="flex flex-wrap gap-2">
+                        {advice.key_factors.map((factor, i) => (
+                          <span key={i} className="text-xs px-2 py-1 rounded bg-primary/10 text-primary">
+                            {factor}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 相关新闻 */}
+                  {advice.related_news && advice.related_news.length > 0 && (
+                    <div className="mt-3 p-3 bg-border/30 rounded-lg">
+                      <div className="text-xs font-medium text-text-muted mb-2">相关新闻:</div>
+                      <div className="space-y-1">
+                        {advice.related_news.map((news, i) => (
+                          <div key={i} className="text-xs text-text-secondary">
+                            <span className="text-text">•</span> {news.title}
+                            <span className="text-text-muted ml-1">({news.source})</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 多维度分析数据 */}
+                  {advice.analysis && <AnalysisCard analysis={advice.analysis} />}
+
+                  {/* 展开查看图表 */}
+                  {advice.chart_data && advice.chart_data.prices.length > 0 && (
+                    <div className="mt-4">
+                      <button
+                        onClick={() => setExpandedId(isExpanded ? null : advice.id)}
+                        className="text-xs text-primary hover:text-primary-dark transition-fast flex items-center gap-1"
+                      >
+                        {isExpanded ? '收起图表' : '查看价格走势图'}
+                        <svg className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-3 p-4 bg-border/20 rounded-lg">
+                          <div className="text-xs font-medium text-text-muted mb-2">
+                            {advice.sku} 近30日价格走势
+                          </div>
+                          <MiniChart data={advice.chart_data} height={80} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 操作建议 */}
+                  {advice.action_items && advice.action_items.length > 0 && (
+                    <div className="mt-4 p-3 bg-up/5 border border-up/20 rounded-lg">
+                      <div className="text-xs font-medium text-up mb-2">操作建议:</div>
+                      <ul className="space-y-1">
+                        {advice.action_items.map((item, i) => (
+                          <li key={i} className="text-sm text-text-secondary flex items-start gap-2">
+                            <span className="text-up">✓</span>
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {/* AI 分析说明 */}
@@ -181,14 +408,22 @@ export function AdvicePage() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <div>
-            <h4 className="font-heading font-semibold text-text mb-1">AI 分析说明</h4>
+            <h4 className="font-heading font-semibold text-text mb-1">AI 多维度分析说明</h4>
             <p className="text-sm text-text-secondary">
-              以上建议基于历史价格数据、季节性规律、供需关系及市场动态综合分析生成。
+              以上建议基于多维度综合分析：历史价格趋势、季节性规律、同比数据、供需关系及行业新闻事件。
+              图表展示近30日价格走势，帮助您直观判断市场方向。
               建议仅供参考，实际采购决策请结合企业具体情况及专业判断。
             </p>
           </div>
         </div>
       </div>
+
+      {/* 无数据提示 */}
+      {filteredAdvices.length === 0 && (
+        <div className="text-center py-12">
+          <p className="text-text-muted">暂无相关建议</p>
+        </div>
+      )}
     </div>
   );
 }

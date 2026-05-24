@@ -50,3 +50,12 @@ Thumbs.db
 # Project specific
 .gstack/
 *.report.md
+
+# Data files (generated)
+backend/data/*.json
+backend/data/*.db
+backend/data/reports/
+data/
+
+# Playwright
+.playwright-mcp/
