@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你考虑为 DownDataDetective 做贡献！
+感谢你考虑为 DownInfoAssistant 做贡献！
 
 ---
 
@@ -28,7 +28,7 @@
 
 ### 报告 Bug
 
-1. 在 [Issues](https://github.com/your-username/DownDataDetective/issues) 中搜索是否已有相同问题
+1. 在 [Issues](https://github.com/your-username/DownInfoAssistant/issues) 中搜索是否已有相同问题
 2. 如果没有，创建新 Issue，包含：
    - 清晰的标题
    - 复现步骤
@@ -64,11 +64,11 @@
 
 ```bash
 # 1. Fork 并克隆项目
-git clone https://github.com/YOUR_USERNAME/DownDataDetective.git
-cd DownDataDetective
+git clone https://github.com/YOUR_USERNAME/DownInfoAssistant.git
+cd DownInfoAssistant
 
 # 2. 添加上游仓库
-git remote add upstream https://github.com/original-owner/DownDataDetective.git
+git remote add upstream https://github.com/original-owner/DownInfoAssistant.git
 
 # 3. 安装后端依赖
 pip install -r backend/requirements.txt

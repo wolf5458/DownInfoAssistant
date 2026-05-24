@@ -1,6 +1,6 @@
 """
 FastAPI 后端服务
-API Server for DownDataDetective
+API Server for DownInfoAssistant
 
 提供：
 - 价格数据 API
@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Optional
 
 app = FastAPI(
-    title="DownDataDetective API",
+    title="DownInfoAssistant API",
     description="羽绒行情全能信息助手 API",
     version="1.0.0",
 )

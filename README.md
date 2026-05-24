@@ -1,4 +1,4 @@
-# DownDataDetective 🔍
+# DownInfoAssistant 🔍
 
 **羽绒行业全能信息助手** — 行情价格、采购建议、行业新闻、专业知识
 
@@ -11,7 +11,7 @@
 
 ## 📖 项目简介
 
-DownDataDetective 是一个专注于羽绒行业的数据平台，整合多个权威数据源，提供：
+DownInfoAssistant 是一个专注于羽绒行业的数据平台，整合多个权威数据源，提供：
 
 - **📊 多源数据整合**: 聚合羽绒金网、中国羽绒信息网、唐贸羽绒城三大数据源
 - **💰 统一价格体系**: 标准化 SKU 分类，支持服装标、国标、欧标等多种标准
@@ -34,8 +34,8 @@ DownDataDetective 是一个专注于羽绒行业的数据平台，整合多个�
 
 ```bash
 # 1. 克隆项目
-git clone https://github.com/your-username/DownDataDetective.git
-cd DownDataDetective
+git clone https://github.com/your-username/DownInfoAssistant.git
+cd DownInfoAssistant
 
 # 2. 安装后端依赖
 pip install -r backend/requirements.txt
@@ -62,7 +62,7 @@ cd frontend && npm run dev
 ## 📁 项目结构
 
 ```
-DownDataDetective/
+DownInfoAssistant/
 ├── backend/                    # 后端代码
 │   ├── api/                    # API 服务
 │   │   └── server.py           # FastAPI 服务
@@ -259,4 +259,4 @@ python3 backend/main.py                                     # 启动后端服务
 
 ## 📮 联系方式
 
-如有问题或建议，请创建 [Issue](https://github.com/your-username/DownDataDetective/issues) 或发送邮件至 your-email@example.com
+如有问题或建议，请创建 [Issue](https://github.com/your-username/DownInfoAssistant/issues) 或发送邮件至 your-email@example.com

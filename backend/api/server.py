@@ -1,4 +1,4 @@
-# Backend API for DownDataDetective
+# Backend API for DownInfoAssistant
 # FastAPI server to serve unified price data and news
 
 from fastapi import FastAPI, HTTPException, Query

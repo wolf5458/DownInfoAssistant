@@ -1,4 +1,4 @@
-# DownDataDetective
+# DownInfoAssistant
 
 羽绒行业全能信息助手 — 行情价格、采购建议、行业新闻、专业知识
 
@@ -71,7 +71,7 @@ npm run build   # 构建
 ## 文件结构
 
 ```
-DownDataDetective/
+DownInfoAssistant/
 ├── backend/              # 后端代码
 │   ├── api/              # API 服务
 │   ├── data/             # 数据文件
