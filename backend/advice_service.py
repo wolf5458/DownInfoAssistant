@@ -446,6 +446,10 @@ def generate_ai_purchase_advices() -> List[Dict]:
                     'yoy_change': analysis_info.get('yoy_change') if analysis_info else None,
                 } if analysis_info else None,
             })
+    else:
+        # AI 调用失败，使用规则回退生成建议
+        print("[采购建议] AI 调用失败，使用规则回退生成建议")
+        advices = generate_rule_based_advices(analysis_data, today)
 
     # 添加新闻关联建议
     if related_news:
@@ -465,6 +469,162 @@ def generate_ai_purchase_advices() -> List[Dict]:
     # 设置缓存
     if advices:
         _set_cache({'advices': advices, 'generated_at': today})
+
+    return advices
+
+
+def generate_rule_based_advices(analysis_data: List[Dict], today: str) -> List[Dict]:
+    """
+    基于规则生成采购建议（AI 不可用时的回退方案）
+
+    根据多维度分析数据自动生成专业建议：
+    - 季节性分析：当前价格是否处于合理区间
+    - 趋势分析：价格走势判断
+    - 同比数据：长期价格变化
+    """
+    advices = []
+
+    # 生成市场综述
+    if analysis_data:
+        total_items = len(analysis_data)
+        up_count = sum(1 for a in analysis_data if a['fluctuation_7d'] > 0)
+        down_count = sum(1 for a in analysis_data if a['fluctuation_7d'] < 0)
+
+        if up_count > down_count:
+            sentiment = "看涨"
+            sentiment_en = "bullish"
+        elif down_count > up_count:
+            sentiment = "看跌"
+            sentiment_en = "bearish"
+        else:
+            sentiment = "中性"
+            sentiment_en = "neutral"
+
+        avg_change = sum(a['fluctuation_7d'] for a in analysis_data) / len(analysis_data) if analysis_data else 0
+
+        advices.append({
+            'id': f"overview-{today}",
+            'type': 'insight',
+            'title': f"市场综述 · {sentiment}",
+            'content': f"今日监测{total_items}个羽绒品类，其中{up_count}个上涨、{down_count}个下跌。"
+                      f"平均7日涨跌幅{avg_change:+.2f}%。市场整体{'偏强' if sentiment_en == 'bullish' else '偏弱' if sentiment_en == 'bearish' else '平稳'}，"
+                      f"建议{'逢低采购' if sentiment_en == 'bearish' else '谨慎观望' if sentiment_en == 'bullish' else '按需采购'}。",
+            'category': '市场',
+            'priority': 'high',
+            'createdAt': today,
+            'actionable': False,
+            'key_factors': [
+                f"监测品类{total_items}个",
+                f"上涨{up_count}个，下跌{down_count}个",
+                f"平均波动{avg_change:+.2f}%",
+            ],
+        })
+
+    # 为每个 SKU 生成建议
+    for data in analysis_data:
+        sku = data['sku']
+        name = data['name']
+        current_price = data['current_price']
+        fluctuation = data['fluctuation_7d']
+        seasonal = data['seasonal']
+        trend = data['trend']
+        yoy_change = data.get('yoy_change', 0)
+
+        # 综合判断建议类型
+        score = 0
+        reasons = []
+        action_items = []
+
+        # 季节性因素
+        if seasonal.get('position') == '低于季节区间':
+            score += 2
+            reasons.append(f"价格低于季节区间，存在采购机会")
+        elif seasonal.get('position') == '高于季节区间':
+            score -= 2
+            reasons.append(f"价格高于季节区间，存在溢价风险")
+        else:
+            reasons.append(f"价格处于季节正常区间")
+
+        # 趋势因素
+        trend_name = trend.get('trend', '')
+        if '快速下跌' in trend_name:
+            score += 1
+            reasons.append(f"价格快速下跌，可等待企稳后采购")
+            action_items.append("等待价格企稳信号后再采购")
+        elif '缓慢下跌' in trend_name:
+            score += 1
+            reasons.append(f"价格缓慢下跌，可分批采购")
+            action_items.append("建议分批采购，控制成本")
+        elif '快速上涨' in trend_name:
+            score -= 1
+            reasons.append(f"价格快速上涨，需警惕追高风险")
+            action_items.append("如需采购，建议锁定当前价格")
+        elif '缓慢上涨' in trend_name:
+            reasons.append(f"价格缓慢上涨，趋势相对稳定")
+            action_items.append("按需采购，无需过度担心")
+        else:
+            reasons.append(f"价格横盘震荡，无明显趋势")
+            action_items.append("正常采购节奏")
+
+        # 同比因素
+        if yoy_change < -10:
+            score += 1
+            reasons.append(f"同比下跌{abs(yoy_change):.1f}%，价格相对较低")
+        elif yoy_change > 10:
+            score -= 1
+            reasons.append(f"同比上涨{yoy_change:.1f}%，价格相对较高")
+
+        # 确定建议类型
+        if score >= 2:
+            advice_type = 'recommend'
+            suggestion = 'buy'
+            title = f"建议采购：{name}"
+            target_price = round(current_price * 0.98, 0)  # 建议目标价比现价低2%
+            risk_level = 'low'
+            action_items.insert(0, f"建议目标价：¥{target_price:.0f}/kg")
+        elif score <= -2:
+            advice_type = 'warning'
+            suggestion = 'wait'
+            title = f"建议观望：{name}"
+            target_price = round(current_price * 0.95, 0)  # 等待价格回落5%
+            risk_level = 'high'
+            action_items.insert(0, f"等待价格回落至 ¥{target_price:.0f}/kg 左右")
+        else:
+            advice_type = 'insight'
+            suggestion = 'wait'
+            title = f"中性观望：{name}"
+            target_price = None
+            risk_level = 'medium'
+
+        # 生成内容
+        content = f"当前价格¥{current_price:.0f}/kg，7日涨跌幅{fluctuation:+.2f}%。"
+        content += f"{seasonal.get('analysis', '')}。"
+        content += f"趋势：{trend_name}，波动率{trend.get('volatility', 0):.1f}%。"
+        if yoy_change != 0:
+            content += f"同比{'上涨' if yoy_change > 0 else '下跌'}{abs(yoy_change):.1f}%。"
+
+        advices.append({
+            'id': f"{sku}-{today}",
+            'type': advice_type,
+            'title': title,
+            'content': content,
+            'category': name,
+            'priority': 'high' if abs(score) >= 2 else 'medium',
+            'createdAt': today,
+            'actionable': True,
+            'reasons': reasons,
+            'sku': sku,
+            'target_price': target_price,
+            'risk_level': risk_level,
+            'action_items': action_items,
+            'chart_data': data.get('chart_data'),
+            'analysis': {
+                'seasonal': seasonal,
+                'trend': trend,
+                'current_price': current_price,
+                'yoy_change': yoy_change,
+            },
+        })
 
     return advices
 
