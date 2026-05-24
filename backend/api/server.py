@@ -17,10 +17,20 @@ _PROJECT_ROOT = _BACKEND_DIR.parent
 sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_PROJECT_ROOT))
 
+# 导入数据库模块
+from database import (
+    get_prices_by_date as db_get_prices,
+    get_prices_by_sku as db_get_trend,
+    get_latest_date as db_get_latest_date,
+    get_available_dates as db_get_dates,
+    get_news as db_get_news,
+    get_knowledge as db_get_knowledge,
+)
+
 app = FastAPI(
     title="羽绒行情 API",
     description="羽绒行业全能信息助手 API - 价格行情、行业新闻、采购建议",
-    version="2.0.0"
+    version="2.1.0"
 )
 
 # CORS 配置
@@ -32,9 +42,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 数据目录配置
+# 数据目录配置（JSON 备份）
 DATA_DIR = _BACKEND_DIR / "data"
-TRENDRADAR_DIR = _PROJECT_ROOT / "trendradar" / "output"
 
 
 # ============== 数据模型 (统一格式) ==============
@@ -359,35 +368,34 @@ async def get_news(
     category: Optional[str] = Query(default=None, description="新闻分类"),
     source: Optional[str] = Query(default=None, description="新闻来源")
 ):
-    """获取新闻列表"""
-    # TODO: 从 TrendRadar 获取新闻数据
-    # 目前返回模拟数据
-    mock_news = [
-        {
-            "id": "1",
-            "title": "2026年羽绒行业发展趋势预测",
-            "summary": "随着消费升级，高品质羽绒服需求持续增长...",
-            "source": "行业资讯",
-            "url": "#",
-            "publishedAt": "2026-05-22",
-            "category": "行业分析",
-            "tags": ["趋势", "预测"]
-        },
-        {
-            "id": "2",
-            "title": "波司登发布2026冬季新款羽绒服",
-            "summary": "波司登推出全新系列，采用95%白鹅绒填充...",
-            "source": "品牌动态",
-            "url": "#",
-            "publishedAt": "2026-05-21",
-            "category": "品牌",
-            "tags": ["波司登", "新品"]
-        }
-    ]
+    """获取新闻列表（从 SQLite 数据库）"""
+    # 从数据库获取
+    news_items = db_get_news(limit=limit + offset, category=category)
+
+    # 转换格式
+    items = []
+    for i, item in enumerate(news_items[offset:offset + limit]):
+        tags = item.get("tags", "[]")
+        if isinstance(tags, str):
+            try:
+                tags = json.loads(tags)
+            except:
+                tags = []
+
+        items.append({
+            "id": str(item.get("id", i)),
+            "title": item.get("title", ""),
+            "summary": item.get("excerpt", ""),
+            "source": item.get("source", ""),
+            "url": item.get("source_url", ""),
+            "publishedAt": item.get("published_at", ""),
+            "category": item.get("category", ""),
+            "tags": tags
+        })
 
     return {
-        "total": len(mock_news),
-        "items": mock_news[offset:offset + limit]
+        "total": len(items),
+        "items": items
     }
 
 
@@ -528,17 +536,31 @@ async def get_knowledge(
     category: Optional[str] = Query(default=None, description="知识分类"),
     limit: int = Query(default=20, ge=1, le=100)
 ):
-    """获取专业知识"""
-    # TODO: 实现知识库查询
-    return [
-        {
-            "id": "1",
-            "title": "羽绒含绒量与保暖性关系",
-            "content": "羽绒的含绒量是衡量其品质的重要指标...",
-            "category": "科普",
-            "tags": ["含绒量", "保暖性"]
-        }
-    ]
+    """获取专业知识（从 SQLite 数据库）"""
+    # 从数据库获取
+    knowledge_items = db_get_knowledge(category=category, limit=limit)
+
+    # 转换格式
+    items = []
+    for i, item in enumerate(knowledge_items):
+        tags = item.get("tags", "[]")
+        if isinstance(tags, str):
+            try:
+                tags = json.loads(tags)
+            except:
+                tags = []
+
+        items.append({
+            "id": str(item.get("id", i)),
+            "title": item.get("title", ""),
+            "content": item.get("content", ""),
+            "category": item.get("category", ""),
+            "tags": tags,
+            "source": item.get("source", ""),
+            "updatedAt": item.get("updated_at", "")
+        })
+
+    return items
 
 
 @app.get("/api/health")

@@ -24,6 +24,7 @@ from data_model import (
     DataValidator, DataMerger, generate_sku,
     FEATHER_TYPE_ALIASES, STANDARD_ALIASES
 )
+from database import insert_prices_batch, get_prices_by_date, get_latest_date
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
@@ -354,14 +355,36 @@ def fetch_all_sources(date: str, sources: List[str] = None) -> DailyPriceSnapsho
     return merged
 
 
-def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None):
+def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None, save_to_sqlite: bool = True):
     """保存统一格式数据"""
     if output_dir is None:
         output_dir = DATA_DIR
 
     os.makedirs(output_dir, exist_ok=True)
 
-    # 保存完整快照
+    # 保存到 SQLite（优先）
+    if save_to_sqlite:
+        prices_to_save = []
+        for sku, entry in snapshot.entries.items():
+            prices_to_save.append({
+                'date': entry.date,
+                'sku': entry.sku,
+                'standard': entry.standard,
+                'featherType': entry.feather_type,
+                'specification': entry.specification,
+                'unitPrice': entry.unit_price,
+                'ourPrice': entry.our_price,
+                'algorithm': entry.algorithm,
+                'sourceCount': entry.source_count,
+                'sevenDayFluctuation': entry.seven_day_fluctuation,
+                'comparedLastYear': entry.compared_last_year,
+                'source': entry.source,
+            })
+        if prices_to_save:
+            insert_prices_batch(prices_to_save)
+            print(f"  ✓ 已保存 {len(prices_to_save)} 条到 SQLite")
+
+    # 保存完整快照（JSON 备份）
     output_path = os.path.join(output_dir, f"{snapshot.date}.json")
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(snapshot.to_dict(), f, ensure_ascii=False, indent=2)
