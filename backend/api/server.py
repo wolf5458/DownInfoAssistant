@@ -163,46 +163,67 @@ STANDARD_NAMES = {
 
 # ============== 辅助函数 ==============
 
-def load_unified_data(date_str: str) -> Optional[dict]:
-    """加载指定日期的统一格式数据"""
-    file_path = DATA_DIR / f"{date_str}.json"
-    if not file_path.exists():
+def load_price_data_from_db(date_str: str) -> Optional[dict]:
+    """从 SQLite 数据库加载价格数据（替代 JSON 文件）"""
+    try:
+        from database import get_prices_by_date
+        prices = get_prices_by_date(date_str)
+        if not prices:
+            return None
+
+        # 转换为前端期望的格式
+        entries = {}
+        for p in prices:
+            sku = p['sku']
+            entries[sku] = {
+                "standard": p['standard'],
+                "featherType": p['feather_type'],
+                "specification": p['specification'],
+                "unitPrice": p['unit_price'],
+                "ourPrice": p.get('our_price'),
+                "algorithm": p.get('algorithm', 'single_source'),
+                "sourceCount": p.get('source_count', 1),
+                "sevenDayFluctuation": p.get('fluctuation', 0),
+                "comparedLastYear": p.get('year_change', 0),
+                "source": p.get('source', 'unknown')
+            }
+
+        return {
+            "sources": ["sqlite"],
+            "quality": {},
+            "entries": entries
+        }
+    except Exception as e:
+        print(f"加载价格数据失败: {e}")
         return None
-    with open(file_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+
+
+def load_unified_data(date_str: str) -> Optional[dict]:
+    """加载指定日期的统一格式数据（从 SQLite）"""
+    return load_price_data_from_db(date_str)
 
 
 def load_simple_data(date_str: str) -> Optional[dict]:
-    """加载简化格式数据（前端友好）"""
-    file_path = DATA_DIR / f"{date_str}_simple.json"
-    if not file_path.exists():
-        return None
-    with open(file_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    """加载简化格式数据（从 SQLite）"""
+    return load_price_data_from_db(date_str)
 
 
 def get_latest_price_date() -> Optional[str]:
-    """获取最新价格数据日期"""
-    if not DATA_DIR.exists():
+    """获取最新价格数据日期（从 SQLite 数据库）"""
+    try:
+        from database import get_latest_date
+        return get_latest_date()
+    except Exception:
         return None
-    json_files = sorted(
-        [f for f in DATA_DIR.glob("*.json") if not f.stem.endswith("_simple")],
-        reverse=True
-    )
-    if not json_files:
-        return None
-    return json_files[0].stem
 
 
 def get_all_price_dates() -> List[str]:
-    """获取所有价格数据日期"""
-    if not DATA_DIR.exists():
+    """获取所有价格数据日期（从 SQLite 数据库）"""
+    try:
+        from database import get_available_dates
+        return get_available_dates()
+    except Exception:
         return []
-    json_files = sorted(
-        [f for f in DATA_DIR.glob("*.json") if not f.stem.endswith("_simple")],
-        reverse=True
-    )
-    return [f.stem for f in json_files]
 
 
 # ============== API 路由 ==============
