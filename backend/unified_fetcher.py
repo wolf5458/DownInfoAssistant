@@ -24,7 +24,10 @@ from data_model import (
     DataValidator, DataMerger, generate_sku,
     FEATHER_TYPE_ALIASES, STANDARD_ALIASES
 )
-from database import insert_prices_batch, get_prices_by_date, get_latest_date
+from database import (
+    insert_prices_batch, get_prices_by_date, get_latest_date,
+    get_price_for_fluctuation, update_fluctuation
+)
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
@@ -221,83 +224,59 @@ def fetch_downmall(date: str) -> DailyPriceSnapshot:
 
 
 # ═══════════════════════════════════════════════════════════════
-# 涨跌幅计算
+# 涨跌幅计算（从数据库）
 # ═══════════════════════════════════════════════════════════════
 
-def calculate_fluctuation(history_data: dict, sku: str, current_price: float) -> float:
-    """从历史数据计算7日涨跌幅"""
-    # 解析 SKU: FB-WD-90 -> 服装标-白鸭绒-90%
-    parts = sku.split("-")
-    if len(parts) != 3:
-        return 0.0
+def calculate_fluctuation_from_db(sku: str, source: str, current_price: float, date: str, days: int = 7) -> float:
+    """
+    从数据库历史数据计算涨跌幅
 
-    standard = parts[0]  # FB
-    feather_type = parts[1]  # WD, WG, GD, GG
-    spec = parts[2]  # 90, 80, 70
+    Args:
+        sku: SKU 编码
+        source: 数据源 ('cn_down', 'cfd', 'downmall', 'weighted')
+        current_price: 当前价格
+        date: 当前日期
+        days: 计算天数 (默认7天)
 
-    # 构建 history key (服装标-白鸭绒-90%)
-    feather_names = {"WD": "白鸭绒", "WG": "白鹅绒", "GD": "灰鸭绒", "GG": "灰鹅绒"}
-    feather_name = feather_names.get(feather_type, "白鸭绒")
-    history_key = f"服装标-{feather_name}-{spec}%"
+    Returns:
+        涨跌幅百分比 (如 3.5 表示 3.5%)
+    """
+    from database import get_price_for_fluctuation
 
-    history = history_data.get("history", {})
-    if history_key not in history:
-        return 0.0
-
-    series = history[history_key]
-    if len(series) < 2:
-        return 0.0
-
-    # 数据是倒序的：series[0] 是最旧的，series[-1] 是最新的
-    # 找到当前价格对应的位置
-    current_idx = len(series) - 1  # 默认使用最新数据
-    min_diff = abs(series[-1].get("unitPrice", 0) - current_price)
-
-    for i in range(len(series) - 1, max(len(series) - 30, 0), -1):  # 从最新往前找
-        price = series[i].get("unitPrice", 0)
-        diff = abs(price - current_price)
-        if diff < min_diff:
-            min_diff = diff
-            current_idx = i
-
-    # 计算7日涨跌幅（往前找7个数据点）
-    if current_idx >= 7:
-        current = series[current_idx].get("unitPrice", 0)
-        prev = series[current_idx - 7].get("unitPrice", 0)
-        if prev > 0:
-            return round(((current - prev) / prev) * 100, 1)
-
+    prev_price = get_price_for_fluctuation(sku, source, date, days)
+    if prev_price and prev_price > 0:
+        return round(((current_price - prev_price) / prev_price) * 100, 1)
     return 0.0
 
 
 def enrich_with_fluctuation(snapshot: DailyPriceSnapshot) -> None:
-    """为数据添加涨跌幅信息"""
-    try:
-        import downmall_fetcher as dm
+    """为数据添加涨跌幅信息（从数据库计算）"""
+    from database import update_fluctuation
 
-        print("  → 计算涨跌幅...")
-        history_data = dm.fetch_all_history()
+    print("  → 计算涨跌幅（从数据库）...")
+    updated_count = 0
 
-        updated_count = 0
-        for sku, entry in snapshot.entries.items():
-            # 只为服装标数据计算涨跌幅
-            if not sku.startswith("FB"):
-                continue
+    for sku, entry in snapshot.entries.items():
+        # 为每个数据源计算涨跌幅
+        for src_name, src_price in entry.source_prices.items():
+            if src_price.unit_price and src_price.unit_price > 0:
+                fluctuation = calculate_fluctuation_from_db(
+                    sku, src_name, src_price.unit_price, entry.date
+                )
+                if fluctuation != 0:
+                    src_price.seven_day_fluctuation = fluctuation
+                    updated_count += 1
 
-            # 计算涨跌幅
-            fluctuation = calculate_fluctuation(history_data, sku, entry.our_price or entry.unit_price)
-
+        # 为我们的加权报价计算涨跌幅
+        if entry.our_price and entry.our_price > 0:
+            fluctuation = calculate_fluctuation_from_db(
+                sku, 'weighted', entry.our_price, entry.date
+            )
+            entry.seven_day_fluctuation = fluctuation
             if fluctuation != 0:
-                entry.seven_day_fluctuation = fluctuation
-                # 更新 sourcePrices 中的涨跌幅
-                for src, sp in entry.source_prices.items():
-                    sp.seven_day_fluctuation = fluctuation
                 updated_count += 1
 
-        print(f"  ✓ 更新 {updated_count} 条涨跌幅数据")
-
-    except Exception as e:
-        print(f"  ✗ 涨跌幅计算失败: {e}")
+    print(f"  ✓ 更新 {updated_count} 条涨跌幅数据")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -336,9 +315,6 @@ def fetch_all_sources(date: str, sources: List[str] = None) -> DailyPriceSnapsho
     # 合并数据
     merged = DataMerger.merge(snapshots)
 
-    # 计算涨跌幅
-    enrich_with_fluctuation(merged)
-
     # 计算质量指标
     merged.quality = DataValidator.validate_snapshot(merged)
 
@@ -356,33 +332,94 @@ def fetch_all_sources(date: str, sources: List[str] = None) -> DailyPriceSnapsho
 
 
 def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None, save_to_sqlite: bool = True):
-    """保存统一格式数据"""
+    """
+    保存统一格式数据
+
+    存储结构：
+    - 每个源各自的记录（source='cn_down'/'cfd'/'downmall'）
+    - 我们的加权报价记录（source='weighted'）
+
+    流程：
+    1. 保存数据到 SQLite
+    2. 从数据库历史数据计算涨跌幅
+    3. 更新数据库中的涨跌幅字段
+    4. 更新 snapshot 对象的涨跌幅
+    5. 保存 JSON 文件
+    """
     if output_dir is None:
         output_dir = DATA_DIR
 
     os.makedirs(output_dir, exist_ok=True)
 
-    # 保存到 SQLite（优先）
+    # 1. 保存到 SQLite
     if save_to_sqlite:
         prices_to_save = []
+
         for sku, entry in snapshot.entries.items():
-            prices_to_save.append({
-                'date': entry.date,
-                'sku': entry.sku,
-                'standard': entry.standard,
-                'featherType': entry.feather_type,
-                'specification': entry.specification,
-                'unitPrice': entry.unit_price,
-                'ourPrice': entry.our_price,
-                'algorithm': entry.algorithm,
-                'sourceCount': entry.source_count,
-                'sevenDayFluctuation': entry.seven_day_fluctuation,
-                'comparedLastYear': entry.compared_last_year,
-                'source': entry.source,
-            })
+            # 保存各数据源的原始记录
+            for src_name, src_price in entry.source_prices.items():
+                prices_to_save.append({
+                    'date': entry.date,
+                    'sku': entry.sku,
+                    'standard': entry.standard,
+                    'featherType': entry.feather_type,
+                    'specification': entry.specification,
+                    'unitPrice': src_price.unit_price,
+                    'ourPrice': None,
+                    'algorithm': None,
+                    'sourceCount': 1,
+                    'sevenDayFluctuation': 0,  # 后续更新
+                    'comparedLastYear': 0,
+                    'source': src_name,
+                })
+
+            # 保存我们的加权报价记录
+            if entry.our_price and entry.our_price > 0:
+                prices_to_save.append({
+                    'date': entry.date,
+                    'sku': entry.sku,
+                    'standard': entry.standard,
+                    'featherType': entry.feather_type,
+                    'specification': entry.specification,
+                    'unitPrice': entry.our_price,
+                    'ourPrice': entry.our_price,
+                    'algorithm': entry.algorithm,
+                    'sourceCount': entry.source_count,
+                    'sevenDayFluctuation': 0,  # 后续更新
+                    'comparedLastYear': entry.compared_last_year,
+                    'source': 'weighted',
+                })
+
         if prices_to_save:
             insert_prices_batch(prices_to_save)
             print(f"  ✓ 已保存 {len(prices_to_save)} 条到 SQLite")
+
+        # 2. 从数据库计算涨跌幅并更新
+        print("  → 计算涨跌幅（从数据库历史）...")
+        updated_count = 0
+        for sku, entry in snapshot.entries.items():
+            # 为每个数据源计算涨跌幅
+            for src_name, src_price in entry.source_prices.items():
+                if src_price.unit_price and src_price.unit_price > 0:
+                    fluctuation = calculate_fluctuation_from_db(
+                        sku, src_name, src_price.unit_price, entry.date
+                    )
+                    if fluctuation != 0:
+                        src_price.seven_day_fluctuation = fluctuation
+                        update_fluctuation(sku, src_name, entry.date, fluctuation)
+                        updated_count += 1
+
+            # 为我们的加权报价计算涨跌幅
+            if entry.our_price and entry.our_price > 0:
+                fluctuation = calculate_fluctuation_from_db(
+                    sku, 'weighted', entry.our_price, entry.date
+                )
+                entry.seven_day_fluctuation = fluctuation
+                if fluctuation != 0:
+                    update_fluctuation(sku, 'weighted', entry.date, fluctuation)
+                    updated_count += 1
+
+        print(f"  ✓ 更新 {updated_count} 条涨跌幅")
 
     # 保存完整快照（JSON 备份）
     output_path = os.path.join(output_dir, f"{snapshot.date}.json")

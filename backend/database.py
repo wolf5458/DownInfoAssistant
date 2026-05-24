@@ -173,7 +173,7 @@ def get_prices_by_sku(sku: str, days: int = 30) -> List[Dict]:
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT date, unit_price, our_price, fluctuation
+            SELECT date, unit_price, our_price, fluctuation, source
             FROM prices
             WHERE sku = ?
             ORDER BY date DESC
@@ -181,6 +181,47 @@ def get_prices_by_sku(sku: str, days: int = 30) -> List[Dict]:
         """, (sku, days))
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+
+def get_price_for_fluctuation(sku: str, source: str, date: str, days_ago: int = 7) -> Optional[float]:
+    """
+    获取指定 SKU、源、日期之前 N 天的价格，用于计算涨跌幅
+
+    Args:
+        sku: SKU 编码
+        source: 数据源 ('cn_down', 'cfd', 'downmall', 'weighted')
+        date: 当前日期 (YYYY-MM-DD)
+        days_ago: 往前多少天 (默认7天)
+
+    Returns:
+        历史价格，如果没有则返回 None
+    """
+    from datetime import datetime, timedelta
+
+    try:
+        target_date = (datetime.strptime(date, "%Y-%m-%d") - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT unit_price FROM prices
+            WHERE sku = ? AND source = ? AND date = ?
+        """, (sku, source, target_date))
+        row = cursor.fetchone()
+        return row['unit_price'] if row else None
+
+
+def update_fluctuation(sku: str, source: str, date: str, fluctuation: float):
+    """更新指定记录的涨跌幅"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE prices SET fluctuation = ?
+            WHERE sku = ? AND source = ? AND date = ?
+        """, (fluctuation, sku, source, date))
+        conn.commit()
 
 
 def get_latest_date() -> Optional[str]:
