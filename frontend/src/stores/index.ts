@@ -53,9 +53,10 @@ interface FilterStoreState {
   resetFilters: () => void;
 }
 
-const defaultStandards: Standard[] = ['国标'];
-const defaultCategories: DownCategory[] = ['白鹅绒', '白鸭绒'];
-const defaultSources: DataSource[] = ['羽绒金网'];
+// 默认不筛选，显示所有数据
+const defaultStandards: Standard[] = [];
+const defaultCategories: DownCategory[] = [];
+const defaultSources: DataSource[] = [];
 
 export const useFilterStore = create<FilterStoreState>()(
   persist(

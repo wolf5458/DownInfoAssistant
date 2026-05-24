@@ -80,10 +80,36 @@ export function DashboardPage() {
     loadPriceData();
   }, []);
 
-  // 当 cardType 变化时更新展示的卡片
+  // 当 cardType 变化时更新展示的卡片，并自动选择第一个卡片联动趋势图
   useEffect(() => {
     const cards = cardType === 'duck' ? allDuckCards : allGooseCards;
     setPriceCards(cards.slice(0, 6));
+
+    // 自动选择第一个卡片并更新趋势图
+    if (cards.length > 0) {
+      const firstCard = cards[0];
+      const labelParts = firstCard.label.split(' ');
+      if (labelParts.length >= 2) {
+        const featherName = labelParts[0];
+        const specStr = labelParts[1].replace('%', '');
+        const spec = parseInt(specStr) as 90 | 80 | 70;
+
+        const featherTypeMap: Record<string, 'WD' | 'WG' | 'GD' | 'GG'> = {
+          '白鸭绒': 'WD',
+          '白鹅绒': 'WG',
+          '灰鸭绒': 'GD',
+          '灰鹅绒': 'GG',
+        };
+
+        const featherType = featherTypeMap[featherName];
+        if (featherType) {
+          setSelectedCard({ featherType, spec });
+          setTrendFeatherType(featherType);
+          setTrendSpec(spec);
+          loadTrendData(featherType, spec, trendDays);
+        }
+      }
+    }
   }, [cardType, allDuckCards, allGooseCards]);
 
   // 处理统一格式数据

@@ -1,8 +1,10 @@
 import { NavLink } from 'react-router-dom';
-import { useUIStore } from '../../stores';
+import { useUIStore, useNewsStore } from '../../stores';
 import { cn } from '../../utils';
+import { useEffect, useState } from 'react';
 
-const navItems = [
+// 导航项配置（badge 将动态设置）
+const getNavItems = (newsCount?: number) => [
   {
     section: '数据',
     items: [
@@ -14,7 +16,7 @@ const navItems = [
   {
     section: '信息',
     items: [
-      { to: '/news', icon: 'news', label: '行业新闻', badge: 20 },
+      { to: '/news', icon: 'news', label: '行业新闻', badge: newsCount },
       { to: '/advice', icon: 'advice', label: '采购建议' },
       { to: '/knowledge', icon: 'knowledge', label: '专业知识' },
     ],
@@ -79,6 +81,27 @@ export function Sidebar() {
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const toggleSidebarCollapsed = useUIStore((state) => state.toggleSidebar);
   const sidebarMobileOpen = useUIStore((state) => state.sidebarMobileOpen);
+  const newsItems = useNewsStore((state) => state.items);
+  const setNewsItems = useNewsStore((state) => state.setItems);
+
+  // 加载新闻数量
+  useEffect(() => {
+    async function loadNewsCount() {
+      try {
+        const result = await import('../../services/api').then(m => m.localDataApi.loadNews());
+        setNewsItems(result.items);
+      } catch {
+        // 静默失败
+      }
+    }
+    if (newsItems.length === 0) {
+      loadNewsCount();
+    }
+  }, []);
+
+  // 动态获取新闻数量
+  const newsCount = newsItems.length || 0;
+  const navItems = getNavItems(newsCount > 0 ? newsCount : undefined);
 
   return (
     <nav
