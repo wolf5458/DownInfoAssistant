@@ -19,11 +19,11 @@ build/
 *.swo
 .DS_Store
 
-# Environment
-.env
+# Environment - .env 保留同步（小团队）
+# .env
 .env.local
 .env.*.local
-*.env
+# *.env
 
 # Logs
 *.log
@@ -51,10 +51,10 @@ Thumbs.db
 .gstack/
 *.report.md
 
-# Data files (generated)
+# Data files (generated) - 数据库和报告保留同步（小团队）
 backend/data/*.json
-backend/data/*.db
-backend/data/reports/
+# backend/data/*.db  # 已注释，允许数据库同步
+# backend/data/reports/  # 已注释，允许报告同步
 data/
 
 # Playwright
