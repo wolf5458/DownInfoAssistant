@@ -7,7 +7,8 @@ interface NewsDetail {
   id: string;
   title: string;
   content: string;
-  excerpt: string;
+  summary?: string;
+  excerpt?: string;
   category: string;
   source: string;
   sourceUrl: string;
@@ -102,7 +103,7 @@ export function NewsDetailPage() {
             </div>
           ) : (
             <div className="text-text-secondary leading-relaxed">
-              {news.excerpt}
+              {news.summary ?? news.excerpt}
               <p className="mt-4 text-text-muted text-sm">
                 * 该新闻暂无详细内容，以上为摘要。
               </p>

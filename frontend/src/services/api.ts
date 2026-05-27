@@ -213,6 +213,15 @@ export const priceApi = {
 // 新闻 API
 // ═══════════════════════════════════════════════════
 
+// 后端分类 → 前端中文分类映射
+const CATEGORY_MAP: Record<string, string> = {
+  policy: '政策法规',
+  brand: '品牌资讯',
+  market: '市场分析',
+  tech: '科技前沿',
+  industry: '行业动态',
+};
+
 export const newsApi = {
   /** 获取新闻列表 */
   async getList(params?: {
@@ -220,16 +229,41 @@ export const newsApi = {
     source?: string;
     limit?: number;
     offset?: number;
+    days?: number;
+    minRelevance?: number;
+    search?: string;
   }): Promise<{ total: number; items: NewsItem[] }> {
     const searchParams = new URLSearchParams();
     if (params?.category) searchParams.set('category', params.category);
     if (params?.source) searchParams.set('source', params.source);
     if (params?.limit) searchParams.set('limit', String(params.limit));
     if (params?.offset) searchParams.set('offset', String(params.offset));
+    if (params?.days) searchParams.set('days', String(params.days));
+    if (params?.minRelevance != null) searchParams.set('min_relevance', String(params.minRelevance));
+    if (params?.search) searchParams.set('search', params.search);
 
     const res = await fetch(`${API_BASE}/api/news?${searchParams}`);
     if (!res.ok) return { total: 0, items: [] };
-    return await res.json();
+    const data = await res.json();
+
+    // 映射后端字段到前端 NewsItem 格式
+    const items: NewsItem[] = (data.items ?? []).map((item: Record<string, unknown>) => {
+      const rawCategory = String(item.category ?? '');
+      return {
+        id: String(item.id ?? ''),
+        title: String(item.title ?? ''),
+        excerpt: String(item.summary ?? item.excerpt ?? ''),
+        content: item.content as string | undefined,
+        category: CATEGORY_MAP[rawCategory] ?? (rawCategory || '行业动态'),
+        source: String(item.source ?? ''),
+        sourceUrl: String(item.url ?? item.sourceUrl ?? ''),
+        publishedAt: String(item.publishedAt ?? ''),
+        tags: Array.isArray(item.tags) ? item.tags as string[] : [],
+        relevanceScore: typeof item.relevanceScore === 'number' ? item.relevanceScore : undefined,
+      };
+    });
+
+    return { total: data.total ?? items.length, items };
   },
 };
 

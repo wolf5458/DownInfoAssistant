@@ -1,13 +1,13 @@
 """
-羽绒行业新闻采集器 v3.0
-完全复用 TrendRadar + AI 筛选
-
-铁律：所有信息爬取必须复用 TrendRadar，不自建爬虫
+羽绒行业新闻采集器 v4.0
+集成 DownInfoCollector 数据库（替代 TrendRadar）
 
 数据流：
-1. TrendRadar 热榜数据 → AI 筛选羽绒相关
-2. TrendRadar RSS 数据 → AI 筛选羽绒相关
-3. 不再自己写行业网站爬虫
+1. DownInfoCollector SQLite DB → 相关性筛选 (>=0.3)
+2. 支持多平台数据：微博、知乎、头条、B站、抖音、行业网站
+3. 向后兼容 TrendRadar（可选）
+
+铁律：优先使用 DownInfoCollector 数据，按相关性分数筛选
 """
 
 import os
@@ -27,7 +27,13 @@ from database import insert_news, get_news
 # 配置
 # ═══════════════════════════════════════════════════════════════
 
-# TrendRadar 路径（与 DownInfoAssistant 同级的独立项目）
+# DownInfoCollector 数据库路径
+COLLECTOR_DB_PATH = "/Users/huang/Documents/MyProject/DownInfoAssistant/DownInfoCollector/data/collector.db"
+
+# 默认最低相关性分数
+DEFAULT_MIN_RELEVANCE = 0.3
+
+# TrendRadar 路径（向后兼容，可选）
 TRENDRADAR_PATH = os.path.abspath(os.path.join(
     os.path.dirname(__file__), "..", "..", "..", "TrendRadar"
 ))
@@ -42,30 +48,165 @@ DOWN_KEYWORDS = [
     "波司登", "鸭鸭", "雪中飞", "千仞岗", "艾莱依", "柳桥", "华英",
 ]
 
-# 扩展关键词（用于 AI 筛选时扩大范围）
-EXTENDED_KEYWORDS = [
-    "服装", "纺织", "面料", "棉花", "纤维", "织造",
-    "出口", "进口", "贸易", "供应链",
-    "制造业", "工业", "生产",
-    "冬天", "保暖", "御寒",
-    "电商", "零售", "消费",
-]
-
 # 过滤词
 FILTER_WORDS = [
     "震惊", "必看", "热搜", "网红", "直播带货",
     "八卦", "绯闻", "恋情", "分手", "结婚",
 ]
 
+# 平台名称映射
+PLATFORM_NAMES = {
+    "weibo": "微博",
+    "zhihu": "知乎",
+    "toutiao": "今日头条",
+    "bilibili": "B站",
+    "douyin": "抖音",
+    "industry_site": "行业网站",
+    "rss": "RSS订阅",
+    "hotlist": "热榜",
+}
+
+
 # ═══════════════════════════════════════════════════════════════
-# TrendRadar 数据读取
+# DownInfoCollector 数据库读取
+# ═══════════════════════════════════════════════════════════════
+
+def is_collector_available() -> bool:
+    """检查 DownInfoCollector 数据库是否可用"""
+    return os.path.exists(COLLECTOR_DB_PATH)
+
+
+def read_collector_articles(
+    min_relevance: float = DEFAULT_MIN_RELEVANCE,
+    platform: str = None,
+    limit: int = 500,
+) -> List[Dict]:
+    """
+    从 DownInfoCollector 数据库读取文章
+
+    Args:
+        min_relevance: 最低相关性分数 (0-1)
+        platform: 平台过滤 (weibo, zhihu, toutiao, bilibili, douyin, industry_site)
+        limit: 最大数量
+
+    Returns:
+        文章列表
+    """
+    if not is_collector_available():
+        print(f"[DownInfoCollector] 数据库不存在: {COLLECTOR_DB_PATH}")
+        return []
+
+    articles = []
+    try:
+        conn = sqlite3.connect(COLLECTOR_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        sql = "SELECT * FROM articles WHERE relevance_score >= ?"
+        params = [min_relevance]
+
+        if platform:
+            sql += " AND platform = ?"
+            params.append(platform)
+
+        sql += " ORDER BY published_at DESC LIMIT ?"
+        params.append(limit)
+
+        cursor.execute(sql, params)
+
+        for row in cursor.fetchall():
+            # 解析 JSON 字段
+            categories = json.loads(row["categories"]) if row["categories"] else []
+            keywords = json.loads(row["keywords"]) if row["keywords"] else []
+
+            # 发布时间格式化
+            published_at = row["published_at"]
+            if published_at and "T" in published_at:
+                published_at = published_at.split("T")[0]
+            elif not published_at:
+                published_at = datetime.now().strftime("%Y-%m-%d")
+
+            # 平台名称
+            platform_name = PLATFORM_NAMES.get(row["platform"], row["platform"])
+
+            articles.append({
+                "id": row["id"],
+                "title": row["title"] or "",
+                "content": row["content"] or "",
+                "summary": row["summary"] or "",
+                "excerpt": (row["summary"] or row["content"] or "")[:100],
+                "source": platform_name,
+                "platform": row["platform"],
+                "source_url": row["source_url"] or "",
+                "url": row["source_url"] or "",
+                "published_at": published_at,
+                "category": categories[0] if categories else "行业动态",
+                "tags": keywords,
+                "keywords": keywords,
+                "relevance_score": row["relevance_score"] or 0.0,
+                "author_name": row["author_name"] or "",
+                "content_type": row["content_type"] or "article",
+                "data_type": "collector",
+            })
+
+        conn.close()
+        print(f"[DownInfoCollector] 读取 {len(articles)} 条文章 (relevance >= {min_relevance})")
+
+    except Exception as e:
+        print(f"[DownInfoCollector] 读取失败: {e}")
+
+    return articles
+
+
+def get_collector_stats() -> Dict:
+    """获取 DownInfoCollector 统计信息"""
+    if not is_collector_available():
+        return {"available": False, "total": 0}
+
+    try:
+        conn = sqlite3.connect(COLLECTOR_DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        # 总数
+        cursor.execute("SELECT COUNT(*) as count FROM articles")
+        total = cursor.fetchone()["count"]
+
+        # 按平台统计
+        cursor.execute("SELECT platform, COUNT(*) as count FROM articles GROUP BY platform")
+        by_platform = {row["platform"]: row["count"] for row in cursor.fetchall()}
+
+        # 高相关性数量
+        cursor.execute("SELECT COUNT(*) as count FROM articles WHERE relevance_score >= 0.3")
+        high_relevance = cursor.fetchone()["count"]
+
+        # 平均相关性
+        cursor.execute("SELECT AVG(relevance_score) as avg FROM articles WHERE relevance_score > 0")
+        avg_relevance = cursor.fetchone()["avg"] or 0.0
+
+        conn.close()
+
+        return {
+            "available": True,
+            "path": COLLECTOR_DB_PATH,
+            "total": total,
+            "high_relevance": high_relevance,
+            "avg_relevance": round(avg_relevance, 3),
+            "by_platform": by_platform,
+        }
+
+    except Exception as e:
+        print(f"[DownInfoCollector] 统计失败: {e}")
+        return {"available": False, "total": 0, "error": str(e)}
+
+
+# ═══════════════════════════════════════════════════════════════
+# TrendRadar 数据读取（向后兼容）
 # ═══════════════════════════════════════════════════════════════
 
 def read_trendradar_news_db(date: str = None) -> List[Dict]:
     """
-    从 TrendRadar 数据库读取热榜新闻
-
-    铁律：热榜数据必须从 TrendRadar 读取，不自建爬虫
+    从 TrendRadar 数据库读取热榜新闻（向后兼容）
     """
     date = date or datetime.now().strftime("%Y-%m-%d")
     db_path = os.path.join(TRENDRADAR_PATH, "output", "news", f"{date}.db")
@@ -107,9 +248,7 @@ def read_trendradar_news_db(date: str = None) -> List[Dict]:
 
 def read_trendradar_rss_db(date: str = None) -> List[Dict]:
     """
-    从 TrendRadar 数据库读取 RSS 新闻
-
-    铁律：RSS 数据必须从 TrendRadar 读取，不自建爬虫
+    从 TrendRadar 数据库读取 RSS 新闻（向后兼容）
     """
     date = date or datetime.now().strftime("%Y-%m-%d")
     db_path = os.path.join(TRENDRADAR_PATH, "output", "rss", f"{date}.db")
@@ -149,33 +288,8 @@ def read_trendradar_rss_db(date: str = None) -> List[Dict]:
     return news_list
 
 
-def fetch_trendradar_industry_news() -> List[Dict]:
-    """
-    使用 TrendRadar 的行业爬虫获取行业新闻
-
-    铁律：行业网站数据必须通过 TrendRadar 的扩展爬虫，不自建爬虫
-    """
-    news_list = []
-
-    try:
-        sys.path.insert(0, TRENDRADAR_PATH)
-        from trendradar.crawler.industry.fetcher import IndustryFetcher
-
-        fetcher = IndustryFetcher()
-        news_list = fetcher.fetch_all()
-
-        print(f"[TrendRadar 行业] 获取 {len(news_list)} 条行业新闻")
-
-    except ImportError as e:
-        print(f"[TrendRadar 行业] 导入失败: {e}")
-    except Exception as e:
-        print(f"[TrendRadar 行业] 抓取失败: {e}")
-
-    return news_list
-
-
 # ═══════════════════════════════════════════════════════════════
-# AI 筛选
+# AI 筛选（可选）
 # ═══════════════════════════════════════════════════════════════
 
 def filter_with_keywords(news_list: List[Dict]) -> List[Dict]:
@@ -194,8 +308,8 @@ def filter_with_keywords(news_list: List[Dict]) -> List[Dict]:
         if skip:
             continue
 
-        # 扩展关键词匹配（先用宽松标准预筛选）
-        for keyword in DOWN_KEYWORDS + EXTENDED_KEYWORDS:
+        # 关键词匹配
+        for keyword in DOWN_KEYWORDS:
             if keyword in title:
                 item["matched_keyword"] = keyword
                 matched.append(item)
@@ -208,8 +322,6 @@ def filter_with_keywords(news_list: List[Dict]) -> List[Dict]:
 def filter_with_ai(news_list: List[Dict]) -> List[Dict]:
     """
     AI 精确筛选羽绒行业相关新闻
-
-    只保留与羽绒行业直接相关的新闻
     """
     if not news_list:
         return []
@@ -222,7 +334,6 @@ def filter_with_ai(news_list: List[Dict]) -> List[Dict]:
             print("[AI 筛选] AI 未配置，使用关键词筛选结果")
             return news_list
 
-        # 准备标题列表
         titles = [{"index": i, "title": item["title"]} for i, item in enumerate(news_list)]
 
         prompt = f"""你是羽绒行业专家。请从以下新闻标题中筛选出与羽绒行业**直接相关**的新闻。
@@ -233,11 +344,6 @@ def filter_with_ai(news_list: List[Dict]) -> List[Dict]:
 3. 涉及羽绒行业标准、检测、认证
 4. 涉及羽绒行业企业（波司登、鸭鸭、柳桥等）
 5. 涉及羽绒价格、市场、贸易
-
-不相关的内容（请排除）：
-- 单纯的时尚服装新闻（不涉及羽绒）
-- 一般的纺织新闻（不涉及羽绒）
-- 与羽绒无关的消费新闻
 
 新闻标题列表：
 {json.dumps(titles, ensure_ascii=False, indent=2)}
@@ -255,20 +361,19 @@ def filter_with_ai(news_list: List[Dict]) -> List[Dict]:
             print(f"[AI 筛选] {len(filtered)}/{len(news_list)} 条与羽绒行业相关")
             return filtered
         else:
-            print("[AI 筛选] AI 返回格式错误，使用关键词筛选结果")
             return news_list
 
     except Exception as e:
-        print(f"[AI 筛选] 失败: {e}，使用关键词筛选结果")
+        print(f"[AI 筛选] 失败: {e}")
         return news_list
 
 
 # ═══════════════════════════════════════════════════════════════
-# 存储到数据库
+# 存储到本地数据库
 # ═══════════════════════════════════════════════════════════════
 
 def save_to_db(news_list: List[Dict]) -> int:
-    """将新闻存入数据库"""
+    """将新闻存入本地数据库"""
     saved = 0
     today = datetime.now().strftime("%Y-%m-%d")
 
@@ -282,12 +387,12 @@ def save_to_db(news_list: List[Dict]) -> int:
     for item in news_list:
         record = {
             "title": item.get("title", ""),
-            "excerpt": item.get("summary", item.get("title", ""))[:100],
-            "content": item.get("summary"),
-            "category": "行业动态",
+            "excerpt": item.get("summary", item.get("excerpt", item.get("title", "")))[:100],
+            "content": item.get("content") or item.get("summary"),
+            "category": item.get("category", "行业动态"),
             "source": item.get("source", ""),
-            "source_url": item.get("url", ""),
-            "tags": json.dumps([], ensure_ascii=False),
+            "source_url": item.get("url") or item.get("source_url", ""),
+            "tags": json.dumps(item.get("tags", []), ensure_ascii=False),
             "published_at": item.get("published_at", today),
         }
 
@@ -299,7 +404,7 @@ def save_to_db(news_list: List[Dict]) -> int:
 
 
 def get_connection():
-    """获取数据库连接"""
+    """获取本地数据库连接"""
     db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "downinfo.db")
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -310,39 +415,51 @@ def get_connection():
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-def collect_news(use_ai_filter: bool = True) -> List[Dict]:
+def collect_news(
+    use_collector: bool = True,
+    use_trendradar_db: bool = False,
+    use_ai_filter: bool = False,
+    min_relevance: float = DEFAULT_MIN_RELEVANCE,
+) -> List[Dict]:
     """
     采集新闻主流程
 
-    铁律：所有数据必须来自 TrendRadar
-
     Args:
-        use_ai_filter: 是否使用 AI 精确筛选（推荐）
+        use_collector: 使用 DownInfoCollector 数据库（推荐）
+        use_trendradar_db: 使用 TrendRadar 数据库（向后兼容）
+        use_ai_filter: 是否使用 AI 精确筛选
+        min_relevance: 最低相关性分数 (0-1)
 
     Returns:
         新闻列表
     """
     print("=" * 60)
-    print(f"羽绒行业新闻采集 v3.0 - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-    print("数据源：TrendRadar（热榜 + RSS）")
+    print(f"羽绒行业新闻采集 v4.0 - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     print("=" * 60)
 
     all_news = []
 
-    # 1. 从 TrendRadar 读取热榜数据
-    print("\n[1. TrendRadar 热榜数据]")
-    hot_news = read_trendradar_news_db()
-    all_news.extend(hot_news)
+    # 1. 优先从 DownInfoCollector 读取
+    if use_collector and is_collector_available():
+        print("\n[1. DownInfoCollector 数据库]")
+        stats = get_collector_stats()
+        print(f"   数据库: {stats.get('path', 'N/A')}")
+        print(f"   总文章: {stats.get('total', 0)}")
+        print(f"   高相关性(>=0.3): {stats.get('high_relevance', 0)}")
 
-    # 2. 从 TrendRadar 读取 RSS 数据
-    print("\n[2. TrendRadar RSS 数据]")
-    rss_news = read_trendradar_rss_db()
-    all_news.extend(rss_news)
+        collector_news = read_collector_articles(min_relevance=min_relevance)
+        all_news.extend(collector_news)
+        print(f"   ✓ 读取 {len(collector_news)} 条文章")
 
-    # 3. 从 TrendRadar 行业爬虫获取行业新闻
-    print("\n[3. TrendRadar 行业爬虫]")
-    industry_news = fetch_trendradar_industry_news()
-    all_news.extend(industry_news)
+    # 2. 从 TrendRadar 读取（向后兼容）
+    if use_trendradar_db or not is_collector_available():
+        print("\n[2. TrendRadar 热榜数据]")
+        hot_news = read_trendradar_news_db()
+        all_news.extend(hot_news)
+
+        print("\n[3. TrendRadar RSS 数据]")
+        rss_news = read_trendradar_rss_db()
+        all_news.extend(rss_news)
 
     print(f"\n[汇总] 共 {len(all_news)} 条原始数据")
 
@@ -357,25 +474,38 @@ def collect_news(use_ai_filter: bool = True) -> List[Dict]:
 
     print(f"[去重] 去重后 {len(unique_news)} 条")
 
-    # 4. 关键词预筛选
-    print("\n[3. 关键词预筛选]")
-    pre_filtered = filter_with_keywords(unique_news)
-
-    # 5. AI 精确筛选
-    if use_ai_filter and pre_filtered:
-        print("\n[4. AI 精确筛选]")
-        final_news = filter_with_ai(pre_filtered)
+    # 4. 关键词预筛选（仅对非 collector 数据）
+    non_collector_news = [n for n in unique_news if n.get("data_type") != "collector"]
+    if non_collector_news:
+        print("\n[4. 关键词预筛选 (TrendRadar 数据)]")
+        pre_filtered = filter_with_keywords(non_collector_news)
     else:
-        final_news = pre_filtered
+        pre_filtered = []
+
+    # collector 数据已按相关性筛选，直接使用
+    collector_news = [n for n in unique_news if n.get("data_type") == "collector"]
+
+    # 5. AI 精确筛选（可选）
+    if use_ai_filter and pre_filtered:
+        print("\n[5. AI 精确筛选]")
+        ai_filtered = filter_with_ai(pre_filtered)
+    else:
+        ai_filtered = pre_filtered
+
+    # 合并结果
+    final_news = collector_news + ai_filtered
 
     # 6. 设置默认分类
     for item in final_news:
-        item["category"] = "行业动态"
-        item["excerpt"] = item.get("summary", item.get("title", ""))[:80]
-        item["tags"] = []
+        if not item.get("category"):
+            item["category"] = "行业动态"
+        if not item.get("excerpt"):
+            item["excerpt"] = (item.get("summary") or item.get("title", ""))[:80]
+        if not item.get("tags"):
+            item["tags"] = item.get("keywords", [])
 
-    # 7. 存入数据库
-    print("\n[5. 存入数据库]")
+    # 7. 存入本地数据库（可选）
+    print("\n[6. 存入本地数据库]")
     save_to_db(final_news)
 
     print("=" * 60)
@@ -392,11 +522,31 @@ def collect_news(use_ai_filter: bool = True) -> List[Dict]:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="羽绒行业新闻采集器 v3.0")
-    parser.add_argument("command", choices=["collect"], help="命令")
+    parser = argparse.ArgumentParser(description="羽绒行业新闻采集器 v4.0")
+    parser.add_argument("command", choices=["collect", "stats"], help="命令")
     parser.add_argument("--no-ai", action="store_true", help="禁用 AI 筛选")
+    parser.add_argument("--trendradar", action="store_true", help="使用 TrendRadar 数据源")
+    parser.add_argument("--min-relevance", type=float, default=0.3, help="最低相关性分数")
 
     args = parser.parse_args()
 
     if args.command == "collect":
-        collect_news(use_ai_filter=not args.no_ai)
+        collect_news(
+            use_collector=not args.trendradar,
+            use_trendradar_db=args.trendradar,
+            use_ai_filter=not args.no_ai,
+            min_relevance=args.min_relevance,
+        )
+    elif args.command == "stats":
+        stats = get_collector_stats()
+        if stats.get("available"):
+            print(f"DownInfoCollector 统计:")
+            print(f"  总文章数: {stats['total']}")
+            print(f"  高相关性(>=0.3): {stats['high_relevance']}")
+            print(f"  平均相关性: {stats['avg_relevance']}")
+            print(f"\n按平台分布:")
+            for platform, count in stats.get("by_platform", {}).items():
+                name = PLATFORM_NAMES.get(platform, platform)
+                print(f"  {name}: {count}")
+        else:
+            print("DownInfoCollector 数据库不可用")
