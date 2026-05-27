@@ -320,7 +320,7 @@ class MultiSourceCollector:
         try:
             adapter = TncAdapter()
             articles = await adapter.fetch_all(
-                channels=['/info/c-043001.html', '/info/c-042.html'],
+                channels=['/info/c-043001.html', '/info/c-034006.html'],
                 limit_per_channel=8,
             )
             return articles

@@ -20,7 +20,7 @@ BASE_URL = "https://www.tnc.com.cn"
 # 列表页配置：channel_path -> 栏目名
 CHANNELS = {
     "/info/c-043001.html": "纺城快讯",
-    "/info/c-042.html": "面料资讯",
+    "/info/c-034006.html": "面料市场行情",
 }
 
 RELEVANCE_KEYWORDS = [
