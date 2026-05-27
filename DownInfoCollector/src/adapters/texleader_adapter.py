@@ -126,19 +126,28 @@ class TexleaderAdapter(BaseAdapter):
         if not any(kw in title for kw in RELEVANCE_KEYWORDS):
             return None
 
-        # Date: article date is in the AT div as "X月X日"
+        # Date: AT div contains "X月X日" or "YYYY年X月X日"
         published_at = datetime.now()
         at_m = re.search(
-            r'<div[^>]*class="AT"[^>]*>.*?(\d{1,2})月(\d{1,2})日', html, re.DOTALL
+            r'<div[^>]*class="AT"[^>]*>(.*?)</div>', html, re.DOTALL
         )
         if at_m:
+            at_text = at_m.group(1)
+            full_date = re.search(r'(\d{4})年(\d{1,2})月(\d{1,2})', at_text)
+            short_date = re.search(r'(\d{1,2})月(\d{1,2})日', at_text)
             try:
-                month, day = int(at_m.group(1)), int(at_m.group(2))
-                year = datetime.now().year
-                # If month is in the future, it belongs to the previous year
-                if month > datetime.now().month:
-                    year -= 1
-                published_at = datetime(year, month, day)
+                if full_date:
+                    published_at = datetime(
+                        int(full_date.group(1)),
+                        int(full_date.group(2)),
+                        int(full_date.group(3)),
+                    )
+                elif short_date:
+                    month, day = int(short_date.group(1)), int(short_date.group(2))
+                    year = datetime.now().year
+                    if month > datetime.now().month:
+                        year -= 1
+                    published_at = datetime(year, month, day)
             except ValueError:
                 pass
 
@@ -152,9 +161,12 @@ class TexleaderAdapter(BaseAdapter):
         )
         if body_m:
             raw = body_m.group(1)
-            # Strip breadcrumb and title header
+            # Strip breadcrumb, AT header (title+date), and nav elements
             raw = re.sub(
-                r'<p[^>]*class="news-title[^"]*"[^>]*>.*?</p>', "", raw, flags=re.DOTALL
+                r'<div[^>]*class="news-title[^"]*"[^>]*>.*?</div>', "", raw, flags=re.DOTALL
+            )
+            raw = re.sub(
+                r'<div[^>]*class="AT"[^>]*>.*?</div>', "", raw, flags=re.DOTALL
             )
             raw = re.sub(r"<[^>]+>", " ", raw)
             content = re.sub(r"\s+", " ", raw).strip()
