@@ -26,6 +26,7 @@ from src.collector.relevance_filter import RelevanceFilter
 from src.adapters.weibo_keyword_adapter import WeiboKeywordAdapter, DOWN_INDUSTRY_KEYWORDS
 from src.adapters.sogou_wechat_adapter import SogouWeChatAdapter, DOWN_WECHAT_ACCOUNTS, DOWN_WECHAT_KEYWORDS
 from src.adapters.texleader_adapter import TexleaderAdapter
+from src.adapters.tnc_adapter import TncAdapter
 
 
 # 行业关键词库
@@ -123,6 +124,13 @@ class MultiSourceCollector:
         articles = await self._collect_texleader_news()
         all_articles.extend(articles)
         self._update_stats('texleader_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 8. 全球纺织网（tnc.com.cn）
+        print('\n[8] 全球纺织网行业新闻...')
+        articles = await self._collect_tnc_news()
+        all_articles.extend(articles)
+        self._update_stats('tnc_news', len(articles))
         print(f'    ✓ {len(articles)} 条')
 
         self.stats['total'] = len(all_articles)
@@ -300,6 +308,19 @@ class MultiSourceCollector:
             adapter = TexleaderAdapter()
             articles = await adapter.fetch_all(
                 channels=['channel-62', 'channel-63', 'channel-67'],
+                limit_per_channel=8,
+            )
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_tnc_news(self) -> List[Article]:
+        """全球纺织网新闻 - 纺城快讯、面料资讯"""
+        try:
+            adapter = TncAdapter()
+            articles = await adapter.fetch_all(
+                channels=['/info/c-043001.html', '/info/c-042.html'],
                 limit_per_channel=8,
             )
             return articles
