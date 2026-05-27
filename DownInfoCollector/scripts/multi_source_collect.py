@@ -25,6 +25,7 @@ from src.storage.models import Article, Platform
 from src.collector.relevance_filter import RelevanceFilter
 from src.adapters.weibo_keyword_adapter import WeiboKeywordAdapter, DOWN_INDUSTRY_KEYWORDS
 from src.adapters.sogou_wechat_adapter import SogouWeChatAdapter, DOWN_WECHAT_ACCOUNTS, DOWN_WECHAT_KEYWORDS
+from src.adapters.texleader_adapter import TexleaderAdapter
 
 
 # 行业关键词库
@@ -115,6 +116,13 @@ class MultiSourceCollector:
         articles = await self._collect_baidu_news()
         all_articles.extend(articles)
         self._update_stats('baidu_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 7. 纺织导报（texleader.com.cn）
+        print('\n[7] 纺织导报行业新闻...')
+        articles = await self._collect_texleader_news()
+        all_articles.extend(articles)
+        self._update_stats('texleader_news', len(articles))
         print(f'    ✓ {len(articles)} 条')
 
         self.stats['total'] = len(all_articles)
@@ -285,6 +293,19 @@ class MultiSourceCollector:
                 break
 
         return articles
+
+    async def _collect_texleader_news(self) -> List[Article]:
+        """纺织导报新闻 - 行业热点/焦点、行业新闻、市场评述"""
+        try:
+            adapter = TexleaderAdapter()
+            articles = await adapter.fetch_all(
+                channels=['channel-62', 'channel-63', 'channel-67'],
+                limit_per_channel=8,
+            )
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
 
     async def _collect_cn_down_prices(self) -> List[Article]:
         """羽绒金网价格数据"""
