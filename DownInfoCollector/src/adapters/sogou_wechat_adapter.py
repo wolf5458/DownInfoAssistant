@@ -282,23 +282,42 @@ class SogouWeChatAdapter(BaseAdapter):
         keywords = keywords or DOWN_WECHAT_KEYWORDS
         all_articles: List[Article] = []
         seen_titles: set = set()
+        captcha_strikes = 0
 
         for account in accounts:
-            for article in await self.search_account(account, limit_per_query):
+            if captcha_strikes >= 2:
+                print(f"[SogouWeChat] 连续 CAPTCHA，跳过剩余账号")
+                break
+            results = await self.search_account(account, limit_per_query)
+            if not results:
+                captcha_strikes += 1
+            else:
+                captcha_strikes = 0
+            for article in results:
                 if article.title not in seen_titles:
                     seen_titles.add(article.title)
                     all_articles.append(article)
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(3.0)
 
+        captcha_strikes = 0
         for keyword in keywords:
-            for article in await self.search_keyword(keyword, limit_per_query):
+            if captcha_strikes >= 2:
+                print(f"[SogouWeChat] 连续 CAPTCHA，跳过剩余关键词")
+                break
+            results = await self.search_keyword(keyword, limit_per_query)
+            if not results:
+                captcha_strikes += 1
+            else:
+                captcha_strikes = 0
+            for article in results:
                 if article.title not in seen_titles:
                     seen_titles.add(article.title)
                     all_articles.append(article)
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(3.0)
 
         # 异步解析 Sogou 跳转链接 -> 真实 mp.weixin.qq.com URL
-        await self._resolve_weixin_urls(all_articles)
+        if all_articles:
+            await self._resolve_weixin_urls(all_articles)
 
         return all_articles
 
