@@ -19,8 +19,8 @@ build/
 *.swo
 .DS_Store
 
-# Environment - .env 保留同步（小团队）
-# .env
+# Environment - keep production secrets out of git
+.env
 .env.local
 .env.*.local
 # *.env

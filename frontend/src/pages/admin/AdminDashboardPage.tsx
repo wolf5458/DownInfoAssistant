@@ -22,6 +22,12 @@ export function AdminDashboardPage() {
             'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
           },
         });
+        if (res.status === 401) {
+          localStorage.removeItem('admin_token');
+          localStorage.removeItem('admin_token_expiry');
+          window.location.reload();
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           setStatus(data);

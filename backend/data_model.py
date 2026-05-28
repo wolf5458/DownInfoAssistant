@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Literal
 from datetime import datetime
 import json
+import os
 
 # ═══════════════════════════════════════════════════════════════
 # 枚举定义
@@ -120,12 +121,22 @@ class SourcePrice:
     unit_price: float              # 单价 (元/公斤)
     date: str = ""                 # 数据日期
     seven_day_fluctuation: float = 0.0  # 7日涨跌幅 (%)
+    is_fallback: bool = False      # 是否为缺源时使用的历史回补价
+    fallback_reason: str = ""      # 回补原因
+    previous_unit_price: Optional[float] = None
+    day_change_pct: Optional[float] = None
+    is_outlier: bool = False       # 是否因日涨跌过大被排除在综合报价之外
 
     def to_dict(self) -> dict:
         return {
             "unitPrice": self.unit_price,
             "date": self.date,
             "sevenDayFluctuation": self.seven_day_fluctuation,
+            "isFallback": self.is_fallback,
+            "fallbackReason": self.fallback_reason,
+            "previousUnitPrice": self.previous_unit_price,
+            "dayChangePct": self.day_change_pct,
+            "isOutlier": self.is_outlier,
         }
 
 
@@ -345,12 +356,14 @@ class DownmallConverter:
 
 class PriceCalculator:
     """
-    我们的报价计算器
+    综合报价计算器
 
     算法：
     - 三源有 → 三源平均
     - 两源有 → 两源平均
     - 一源有 → 等同该源价格
+    - 来源当日缺失但前一日有 → 使用前一日价格短期回补
+    - 来源日涨跌超过阈值 → 作为异常值剔除，不纳入综合报价
     """
 
     # 数据源优先级（用于选择主数据源）
@@ -358,6 +371,11 @@ class PriceCalculator:
 
     # 价格差异告警阈值（超过此比例则记录告警）
     PRICE_DIFF_THRESHOLD = 0.05  # 5%
+
+    # 单日异常涨跌阈值。用户定义 10%-15% 以上基本判定异常，默认取中间偏保守值 12%。
+    OUTLIER_DAY_CHANGE_THRESHOLD = float(os.getenv("PRICE_OUTLIER_DAY_CHANGE_THRESHOLD", "12"))
+
+    ALGORITHM_VERSION = os.getenv("PRICE_ALGORITHM_VERSION", "weighted_avg_v1")
 
     @classmethod
     def calculate(cls, source_prices: Dict[str, SourcePrice]) -> dict:
@@ -375,11 +393,11 @@ class PriceCalculator:
                 "warning": Optional[str],
             }
         """
-        # 过滤有效价格
+        # 过滤有效价格。异常值保留在源价格详情中，但不参与综合报价。
         valid = {
             src: sp.unit_price
             for src, sp in source_prices.items()
-            if sp.unit_price and sp.unit_price > 0
+            if sp.unit_price and sp.unit_price > 0 and not sp.is_outlier
         }
 
         if not valid:
@@ -387,7 +405,8 @@ class PriceCalculator:
                 "ourPrice": None,
                 "algorithm": "no_data",
                 "sourceCount": 0,
-                "warning": "无有效价格数据",
+                "warning": "无可纳入综合报价的有效价格数据",
+                "algorithmVersion": cls.ALGORITHM_VERSION,
             }
 
         count = len(valid)
@@ -400,28 +419,51 @@ class PriceCalculator:
             2: "two_source_avg",
             3: "three_source_avg",
         }
+        algorithm = algorithm_map.get(count, "multi_source_avg")
+        if any(source_prices[src].is_fallback for src in valid):
+            algorithm = f"{algorithm}_with_fallback"
+        if any(sp.is_outlier for sp in source_prices.values()):
+            algorithm = f"{algorithm}_outlier_excluded"
 
         # 检测价格差异告警
-        warning = None
+        warnings = []
         if count > 1:
             max_diff = max(prices) - min(prices)
             if max_diff / avg_price > cls.PRICE_DIFF_THRESHOLD:
-                warning = f"价格差异超过 {cls.PRICE_DIFF_THRESHOLD*100:.0f}%: {', '.join(f'{src}={p:.2f}' for src, p in valid.items())}"
+                warnings.append(f"价格差异超过 {cls.PRICE_DIFF_THRESHOLD*100:.0f}%: {', '.join(f'{src}={p:.2f}' for src, p in valid.items())}")
+
+        fallback_sources = [src for src, sp in source_prices.items() if sp.is_fallback]
+        if fallback_sources:
+            warnings.append(f"缺源回补: {', '.join(fallback_sources)}")
+
+        outlier_sources = [
+            f"{src}({sp.day_change_pct:.1f}%)"
+            for src, sp in source_prices.items()
+            if sp.is_outlier and sp.day_change_pct is not None
+        ]
+        if outlier_sources:
+            warnings.append(f"异常值剔除: {', '.join(outlier_sources)}")
 
         return {
             "ourPrice": round(avg_price, 2),
-            "algorithm": algorithm_map.get(count, "multi_source_avg"),
+            "algorithm": algorithm,
             "sourceCount": count,
-            "warning": warning,
+            "warning": "；".join(warnings) if warnings else None,
+            "algorithmVersion": cls.ALGORITHM_VERSION,
         }
 
     @classmethod
     def get_primary_source(cls, source_prices: Dict[str, SourcePrice]) -> str:
         """获取主数据源（按优先级）"""
-        for src in cls.SOURCE_PRIORITY:
-            if src in source_prices and source_prices[src].unit_price > 0:
-                return src
-        return list(source_prices.keys())[0] if source_prices else ""
+        candidates = {
+            src: sp for src, sp in source_prices.items()
+            if sp.unit_price > 0 and not sp.is_outlier
+        }
+        for prefer_fallback in (False, True):
+            for src in cls.SOURCE_PRIORITY:
+                if src in candidates and candidates[src].is_fallback == prefer_fallback:
+                    return src
+        return list(candidates.keys())[0] if candidates else (list(source_prices.keys())[0] if source_prices else "")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -503,6 +545,9 @@ class DataValidator:
 class DataMerger:
     """多源数据合并器"""
 
+    MISSING_SOURCE_FALLBACK_DAYS = int(os.getenv("PRICE_MISSING_SOURCE_FALLBACK_DAYS", "1"))
+    EXPECTED_SOURCE_LOOKBACK_DAYS = int(os.getenv("PRICE_EXPECTED_SOURCE_LOOKBACK_DAYS", "14"))
+
     @staticmethod
     def merge(snapshots: List[DailyPriceSnapshot]) -> DailyPriceSnapshot:
         """
@@ -530,23 +575,51 @@ class DataMerger:
                     all_entries[sku] = []
                 all_entries[sku].append(entry)
 
+        # 如果某个 SKU 今天整日没有出现，但近期一直有，允许使用短期历史价回补，避免首页关键 SKU 突然消失。
+        try:
+            from database import get_recent_skus_before
+
+            for sku in get_recent_skus_before(merged.date, DataMerger.EXPECTED_SOURCE_LOOKBACK_DAYS):
+                all_entries.setdefault(sku, [])
+        except Exception as e:
+            print(f"  [merge] 读取近期 SKU 失败: {e}")
+
         # 合并每个 SKU
         for sku, entries in all_entries.items():
             # 构建各数据源价格信息
             source_prices: Dict[str, SourcePrice] = {}
             for e in entries:
-                source_prices[e.source] = SourcePrice(
+                source_price = SourcePrice(
                     unit_price=e.unit_price,
                     date=e.date,
                     seven_day_fluctuation=e.seven_day_fluctuation,
                 )
+                DataMerger._mark_outlier_if_needed(sku, e.source, source_price, merged.date)
+                source_prices[e.source] = source_price
+
+            DataMerger._fill_missing_sources_from_history(sku, source_prices, merged.date)
 
             # 计算我们的报价
             calc_result = PriceCalculator.calculate(source_prices)
 
+            if not source_prices:
+                continue
+
             # 选择主数据源（用于继承其他属性）
             primary_source = PriceCalculator.get_primary_source(source_prices)
-            primary_entry = next((e for e in entries if e.source == primary_source), entries[0])
+            primary_entry = next((e for e in entries if e.source == primary_source), None)
+            primary_price = source_prices.get(primary_source)
+            if primary_entry is None:
+                standard, feather_type, spec = parse_sku(sku)
+                primary_entry = UnifiedPriceEntry(
+                    sku=sku,
+                    standard=standard or "",
+                    feather_type=feather_type or "",
+                    specification=spec or 0,
+                    unit_price=primary_price.unit_price if primary_price else 0,
+                    date=date,
+                    source=primary_source,
+                )
 
             # 创建合并后的条目
             merged_entry = UnifiedPriceEntry(
@@ -554,7 +627,7 @@ class DataMerger:
                 standard=primary_entry.standard,
                 feather_type=primary_entry.feather_type,
                 specification=primary_entry.specification,
-                price=primary_entry.price,
+                price=(calc_result["ourPrice"] or primary_entry.unit_price) * 10,
                 unit_price=calc_result["ourPrice"] or primary_entry.unit_price,
                 # 我们的报价字段
                 our_price=calc_result["ourPrice"] or 0.0,
@@ -562,7 +635,7 @@ class DataMerger:
                 source_count=calc_result["sourceCount"],
                 source_prices=source_prices,
                 # 继承涨跌幅（使用主数据源的）
-                seven_day_fluctuation=primary_entry.seven_day_fluctuation,
+                seven_day_fluctuation=primary_price.seven_day_fluctuation if primary_price else primary_entry.seven_day_fluctuation,
                 compared_last_year=primary_entry.compared_last_year,
                 # 元数据
                 date=merged.date,
@@ -575,11 +648,20 @@ class DataMerger:
             # 记录价格差异告警
             if calc_result.get("warning"):
                 prices = [e.unit_price for e in entries]
-                if len(prices) > 1:
-                    max_diff = max(prices) - min(prices)
+                if len(source_prices) > 1:
                     merged.conflicts.append(ConflictRecord(
                         sku=sku,
-                        values=[{"source": e.source, "unitPrice": e.unit_price} for e in entries],
+                        values=[
+                            {
+                                "source": src,
+                                "unitPrice": sp.unit_price,
+                                "date": sp.date,
+                                "isFallback": sp.is_fallback,
+                                "isOutlier": sp.is_outlier,
+                                "dayChangePct": sp.day_change_pct,
+                            }
+                            for src, sp in source_prices.items()
+                        ],
                         resolution="avg",
                         resolved_price=merged_entry.our_price,
                     ))
@@ -588,6 +670,64 @@ class DataMerger:
         merged.quality = DataValidator.validate_snapshot(merged)
 
         return merged
+
+    @staticmethod
+    def _mark_outlier_if_needed(sku: str, source: str, source_price: SourcePrice, date: str) -> None:
+        """按单日涨跌阈值标记异常源价格。"""
+        try:
+            from database import get_latest_source_price_before
+
+            previous = get_latest_source_price_before(sku, source, date, max_age_days=1)
+        except Exception as e:
+            print(f"  [merge] 读取昨日价格失败: {sku}/{source}: {e}")
+            return
+
+        if not previous:
+            return
+
+        previous_price = previous.get("unit_price")
+        if not previous_price or previous_price <= 0:
+            return
+
+        day_change_pct = round(((source_price.unit_price - previous_price) / previous_price) * 100, 2)
+        source_price.previous_unit_price = previous_price
+        source_price.day_change_pct = day_change_pct
+        source_price.is_outlier = abs(day_change_pct) >= PriceCalculator.OUTLIER_DAY_CHANGE_THRESHOLD
+
+    @staticmethod
+    def _fill_missing_sources_from_history(
+        sku: str,
+        source_prices: Dict[str, SourcePrice],
+        date: str,
+    ) -> None:
+        """对近期应存在但当日缺失的来源，使用前一日价格参与综合报价。"""
+        try:
+            from database import get_recent_sources_for_sku, get_latest_source_price_before
+
+            expected_sources = get_recent_sources_for_sku(
+                sku,
+                date,
+                DataMerger.EXPECTED_SOURCE_LOOKBACK_DAYS,
+            )
+            for source in expected_sources:
+                if source in source_prices:
+                    continue
+                fallback = get_latest_source_price_before(
+                    sku,
+                    source,
+                    date,
+                    DataMerger.MISSING_SOURCE_FALLBACK_DAYS,
+                )
+                if not fallback:
+                    continue
+                source_prices[source] = SourcePrice(
+                    unit_price=fallback["unit_price"],
+                    date=fallback["date"],
+                    is_fallback=True,
+                    fallback_reason=f"{source} 当日缺失，使用 {fallback['date']} 价格回补",
+                )
+        except Exception as e:
+            print(f"  [merge] 缺源回补失败: {sku}: {e}")
 
 
 # ═══════════════════════════════════════════════════════════════

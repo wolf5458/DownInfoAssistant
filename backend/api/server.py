@@ -1,6 +1,7 @@
 # Backend API for DownInfoAssistant
 # FastAPI server to serve unified price data and news
 
+import base64
 from fastapi import FastAPI, HTTPException, Query, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -9,6 +10,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import hashlib
+import hmac
 import secrets
 from pathlib import Path
 import sys
@@ -21,6 +23,9 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 
 # 导入数据库模块
 from database import (
+    get_connection,
+    init_db,
+    get_news_url_queue as db_get_news_url_queue,
     get_prices_by_date as db_get_prices,
     get_prices_by_sku as db_get_trend,
     get_latest_date as db_get_latest_date,
@@ -51,9 +56,41 @@ DATA_DIR = _BACKEND_DIR / "data"
 
 # 管理员密码（从环境变量读取，默认为 admin123）
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
+ADMIN_TOKEN_TTL_HOURS = int(os.getenv("ADMIN_TOKEN_TTL_HOURS", "24"))
+ADMIN_TOKEN_SECRET = os.getenv("ADMIN_TOKEN_SECRET") or hashlib.sha256(
+    f"downinfo-admin:{ADMIN_PASSWORD}".encode("utf-8")
+).hexdigest()
 
 # 简单的 token 存储（生产环境应使用 Redis 等）
 _admin_tokens: Dict[str, datetime] = {}
+
+
+def _sign_admin_token(payload: str) -> str:
+    return hmac.new(
+        ADMIN_TOKEN_SECRET.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _create_admin_token() -> str:
+    payload = f"{int(datetime.now().timestamp())}:{secrets.token_urlsafe(12)}"
+    encoded = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("utf-8").rstrip("=")
+    return f"{encoded}.{_sign_admin_token(payload)}"
+
+
+def _verify_stateless_admin_token(token: str) -> bool:
+    try:
+        encoded, signature = token.split(".", 1)
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8")
+        expected = _sign_admin_token(payload)
+        if not hmac.compare_digest(signature, expected):
+            return False
+        issued_at = datetime.fromtimestamp(int(payload.split(":", 1)[0]))
+        return datetime.now() - issued_at <= timedelta(hours=ADMIN_TOKEN_TTL_HOURS)
+    except Exception:
+        return False
 
 
 def verify_admin_token(authorization: Optional[str] = Header(None)) -> bool:
@@ -66,11 +103,14 @@ def verify_admin_token(authorization: Optional[str] = Header(None)) -> bool:
 
     token = authorization[7:]  # 去掉 "Bearer " 前缀
 
+    if _verify_stateless_admin_token(token):
+        return True
+
     if token not in _admin_tokens:
         raise HTTPException(status_code=401, detail="无效的 token")
 
-    # 检查是否过期（24小时）
-    if datetime.now() - _admin_tokens[token] > timedelta(hours=24):
+    # 兼容旧的内存 token；新 token 可跨后端重启验证。
+    if datetime.now() - _admin_tokens[token] > timedelta(hours=ADMIN_TOKEN_TTL_HOURS):
         del _admin_tokens[token]
         raise HTTPException(status_code=401, detail="token 已过期")
 
@@ -79,6 +119,12 @@ def verify_admin_token(authorization: Optional[str] = Header(None)) -> bool:
 
 class LoginRequest(BaseModel):
     password: str
+
+
+class WechatUrlEnqueueRequest(BaseModel):
+    text: str
+    sourceName: Optional[str] = None
+    priority: int = 20
 
 
 # ============== 数据模型 (统一格式) ==============
@@ -160,8 +206,28 @@ STANDARD_NAMES = {
     "JP": "日标",
 }
 
+EVENT_KEYWORDS = [
+    "羽绒", "鸭绒", "鹅绒", "羽毛", "绒子", "含绒量", "蓬松度",
+    "羽绒服", "羽绒被", "羽绒标准", "国标", "RDS", "GB/T", "价格", "行情",
+]
+
 
 # ============== 辅助函数 ==============
+
+def _select_preferred_price_record(records: List[dict]) -> Optional[dict]:
+    """同一 SKU 多源记录中优先选择聚合报价。"""
+    if not records:
+        return None
+
+    def score(record: dict) -> tuple:
+        return (
+            1 if record.get("source") == "weighted" else 0,
+            1 if record.get("our_price") is not None else 0,
+            record.get("source_count") or 0,
+        )
+
+    return max(records, key=score)
+
 
 def load_price_data_from_db(date_str: str) -> Optional[dict]:
     """从 SQLite 数据库加载价格数据（替代 JSON 文件）"""
@@ -173,16 +239,38 @@ def load_price_data_from_db(date_str: str) -> Optional[dict]:
 
         # 转换为前端期望的格式
         entries = {}
-        for p in prices:
-            sku = p['sku']
+        grouped_prices: Dict[str, List[dict]] = {}
+        for price in prices:
+            grouped_prices.setdefault(price["sku"], []).append(price)
+
+        for sku, sku_prices in grouped_prices.items():
+            p = _select_preferred_price_record(sku_prices)
+            if not p:
+                continue
+            source_prices = {}
+            for source_record in sku_prices:
+                source = source_record.get("source")
+                if not source or source == "weighted":
+                    continue
+                source_prices[source] = {
+                    "unitPrice": source_record.get("unit_price", 0),
+                    "date": source_record.get("date", date_str),
+                    "sevenDayFluctuation": source_record.get("fluctuation", 0),
+                    "isFallback": False,
+                    "fallbackReason": "",
+                    "previousUnitPrice": None,
+                    "dayChangePct": None,
+                    "isOutlier": False,
+                }
             entries[sku] = {
                 "standard": p['standard'],
                 "featherType": p['feather_type'],
                 "specification": p['specification'],
-                "unitPrice": p['unit_price'],
-                "ourPrice": p.get('our_price'),
+                "unitPrice": p.get('our_price') or p['unit_price'],
+                "ourPrice": p.get('our_price') or p['unit_price'],
                 "algorithm": p.get('algorithm', 'single_source'),
                 "sourceCount": p.get('source_count', 1),
+                "sourcePrices": source_prices,
                 "sevenDayFluctuation": p.get('fluctuation', 0),
                 "comparedLastYear": p.get('year_change', 0),
                 "source": p.get('source', 'unknown')
@@ -224,6 +312,248 @@ def get_all_price_dates() -> List[str]:
         return get_available_dates()
     except Exception:
         return []
+
+
+def _format_price_signal(entry: dict) -> str:
+    feather = FEATHER_TYPE_NAMES.get(entry.get("featherType", ""), entry.get("featherType", ""))
+    spec = entry.get("specification", "")
+    price = entry.get("ourPrice") or entry.get("unitPrice") or 0
+    change = entry.get("sevenDayFluctuation") or 0
+    direction = "上涨" if change > 0 else "回落" if change < 0 else "持平"
+    return f"{feather}{spec}% {price:.0f}元/kg，7日{direction}{abs(change):.1f}%"
+
+
+def _build_market_judgement(entries: Dict[str, dict], news_items: List[dict]) -> dict:
+    focus_skus = ["FB-WD-90", "FB-WD-80", "FB-WD-70", "FB-GD-90", "FB-GD-80", "FB-GD-70"]
+    focus_entries = [
+        {"sku": sku, **entries[sku]}
+        for sku in focus_skus
+        if sku in entries
+    ]
+
+    if not focus_entries:
+        return {
+            "stance": "neutral",
+            "title": "今日行情待观察",
+            "summary": "核心服装标鸭绒数据暂不完整，建议等待采集更新后再做采购判断。",
+            "reasons": ["核心 SKU 数据不足"],
+            "riskFlags": [],
+            "updatedAt": datetime.now().isoformat(),
+        }
+
+    avg_change = sum(e.get("sevenDayFluctuation") or 0 for e in focus_entries) / len(focus_entries)
+    max_up = max(focus_entries, key=lambda e: e.get("sevenDayFluctuation") or 0)
+    max_down = min(focus_entries, key=lambda e: e.get("sevenDayFluctuation") or 0)
+
+    algorithms = [e.get("algorithm", "") for e in focus_entries]
+    risk_flags = []
+    if any("fallback" in algo for algo in algorithms):
+        risk_flags.append("存在缺源回补，需关注源站延迟")
+    if any("outlier" in algo for algo in algorithms):
+        risk_flags.append("存在异常值剔除，建议核对源站原始报价")
+
+    bullish_events = 0
+    bearish_events = 0
+    for item in news_items:
+        direction = item.get("impact_direction")
+        if direction == "利多":
+            bullish_events += 1
+        elif direction == "利空":
+            bearish_events += 1
+
+    if avg_change >= 2 or bullish_events > bearish_events + 1:
+        stance = "strong"
+        title = "今日偏强，采购宜分批锁价"
+        suggestion = "核心鸭绒报价偏强，刚需订单建议分批锁定，非急单避免一次性追高。"
+    elif avg_change <= -2 or bearish_events > bullish_events + 1:
+        stance = "weak"
+        title = "今日偏弱，可关注低位采购窗口"
+        suggestion = "价格有回落迹象，刚需可分批试探，库存充足者继续等待确认。"
+    else:
+        stance = "steady"
+        title = "今日整体平稳，按需采购为主"
+        suggestion = "核心报价波动有限，建议围绕实际订单节奏采购，继续观察事件流变化。"
+
+    reasons = [
+        f"核心鸭绒平均7日涨跌幅 {avg_change:+.1f}%",
+        f"最强项：{_format_price_signal(max_up)}",
+        f"最弱项：{_format_price_signal(max_down)}",
+    ]
+    if bullish_events or bearish_events:
+        reasons.append(f"行情事件流：利多 {bullish_events} 条，利空 {bearish_events} 条")
+
+    return {
+        "stance": stance,
+        "title": title,
+        "summary": suggestion,
+        "reasons": reasons,
+        "riskFlags": risk_flags,
+        "updatedAt": datetime.now().isoformat(),
+    }
+
+
+def _score_existing_news_item(item: dict) -> float:
+    """对旧新闻数据做轻量相关性兜底评分。"""
+    score = float(item.get("relevance_score") or 0)
+    if score > 0:
+        return score
+
+    text = f"{item.get('title', '')} {item.get('excerpt', '')} {item.get('content', '')}"
+    hits = sum(1 for keyword in EVENT_KEYWORDS if keyword.lower() in text.lower())
+    if hits == 0:
+        return 0
+
+    authority_bonus = 0
+    source = item.get("source", "")
+    if any(name in source for name in ["羽绒", "协会", "标准", "海关", "纺织"]):
+        authority_bonus = 16
+
+    return min(100, hits * 18 + authority_bonus)
+
+
+def _filter_market_news(news_items: List[dict], limit: int = 8) -> List[dict]:
+    scored = []
+    for item in news_items:
+        relevance = _score_existing_news_item(item)
+        if relevance < 18:
+            continue
+        item = dict(item)
+        if not item.get("relevance_score"):
+            item["relevance_score"] = relevance
+        scored.append(item)
+
+    scored.sort(
+        key=lambda item: (
+            item.get("published_at") or "",
+            float(item.get("relevance_score") or 0),
+        ),
+        reverse=True,
+    )
+    return scored[:limit]
+
+
+def _derive_event_fields(item: dict) -> dict:
+    text = f"{item.get('title', '')} {item.get('excerpt', '')} {item.get('content', '')}"
+    event_type = item.get("event_type")
+    category = item.get("category")
+    if not event_type:
+        if any(word in text for word in ["标准", "国标", "GB/T", "政策", "认证", "RDS", "海关"]):
+            event_type = "政策标准"
+            category = "政策法规"
+        elif any(word in text for word in ["价格", "行情", "涨", "跌", "报价", "采购"]):
+            event_type = "行情价格"
+            category = "市场分析"
+        elif any(word in text for word in ["出口", "进口", "订单", "需求", "供给", "库存"]):
+            event_type = "供需贸易"
+            category = "市场分析"
+        elif any(word in text for word in ["检测", "工艺", "蓬松度", "绒子含量", "含绒量"]):
+            event_type = "专业知识"
+            category = "专业知识"
+        else:
+            event_type = category or "行业动态"
+
+    targets = item.get("impact_targets")
+    if not targets:
+        derived_targets = []
+        for keyword, target in [
+            ("白鸭绒", "白鸭绒"), ("灰鸭绒", "灰鸭绒"), ("白鹅绒", "白鹅绒"),
+            ("灰鹅绒", "灰鹅绒"), ("鸭绒", "鸭绒"), ("鹅绒", "鹅绒"),
+            ("羽绒", "羽绒行业"), ("羽毛", "羽绒羽毛"),
+        ]:
+            if keyword in text and target not in derived_targets:
+                derived_targets.append(target)
+        targets = json.dumps(derived_targets, ensure_ascii=False)
+
+    return {
+        "category": category or "行业动态",
+        "event_type": event_type,
+        "impact_targets": targets,
+    }
+
+
+def _loads_json_list(value) -> List[str]:
+    if isinstance(value, list):
+        return value
+    if not value:
+        return []
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return parsed
+            return [str(parsed)]
+        except Exception:
+            return [value]
+    return []
+
+
+def _format_news_item(item: dict, fallback_id: int = 0) -> dict:
+    derived = _derive_event_fields(item)
+    return {
+        "id": str(item.get("id", fallback_id)),
+        "title": item.get("title", ""),
+        "summary": item.get("excerpt", ""),
+        "excerpt": item.get("excerpt", ""),
+        "source": item.get("source", ""),
+        "url": item.get("source_url", ""),
+        "sourceUrl": item.get("source_url", ""),
+        "publishedAt": item.get("published_at", ""),
+        "category": derived.get("category") or item.get("category", ""),
+        "tags": _loads_json_list(item.get("tags", "[]")),
+        "relevanceScore": item.get("relevance_score", 0),
+        "qualityScore": item.get("quality_score", 0),
+        "impactDirection": item.get("impact_direction") or "中性",
+        "impactIntensity": item.get("impact_intensity") or "弱",
+        "impactTargets": _loads_json_list(derived.get("impact_targets") or item.get("impact_targets")),
+        "eventType": derived.get("event_type") or item.get("event_type") or item.get("category", ""),
+    }
+
+
+def _query_news(
+    limit: int,
+    offset: int = 0,
+    category: Optional[str] = None,
+    source: Optional[str] = None,
+    max_age_hours: Optional[int] = None,
+    min_quality: Optional[float] = None,
+    min_relevance: Optional[float] = None,
+) -> dict:
+    clauses = []
+    params = []
+    if category:
+        clauses.append("category = ?")
+        params.append(category)
+    if source:
+        clauses.append("source = ?")
+        params.append(source)
+    if max_age_hours:
+        from information_collector import age_days_for_hours
+        cutoff = (datetime.now() - timedelta(days=age_days_for_hours(max_age_hours))).strftime("%Y-%m-%d")
+        clauses.append("date(published_at) >= date(?)")
+        params.append(cutoff)
+    if min_quality is not None:
+        clauses.append("COALESCE(quality_score, 0) >= ?")
+        params.append(min_quality)
+    if min_relevance is not None:
+        clauses.append("COALESCE(relevance_score, 0) >= ?")
+        params.append(min_relevance)
+
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"SELECT COUNT(*) AS total FROM news {where}", params)
+        total = cursor.fetchone()["total"]
+        cursor.execute(
+            f"""
+            SELECT * FROM news
+            {where}
+            ORDER BY published_at DESC, quality_score DESC, relevance_score DESC, created_at DESC
+            LIMIT ? OFFSET ?
+            """,
+            params + [limit, offset],
+        )
+        rows = [dict(row) for row in cursor.fetchall()]
+    return {"total": total, "rows": rows}
 
 
 # ============== API 路由 ==============
@@ -329,15 +659,15 @@ async def get_price_trend(
 
         for date_str in dates:
             prices = get_prices_by_date(date_str)
-            for p in prices:
-                if p['sku'] == sku:
-                    trend_data.append({
-                        "date": date_str,
-                        "price": p.get('unit_price', 0) * 10,  # 万元/吨
-                        "unitPrice": p.get('unit_price', 0),
-                        "change": p.get('fluctuation', 0)
-                    })
-                    break
+            p = _select_preferred_price_record([price for price in prices if price['sku'] == sku])
+            if p:
+                unit_price = p.get('our_price') or p.get('unit_price', 0)
+                trend_data.append({
+                    "date": date_str,
+                    "price": unit_price * 10,  # 万元/吨
+                    "unitPrice": unit_price,
+                    "change": p.get('fluctuation', 0)
+                })
 
         return list(reversed(trend_data))
     except Exception as e:
@@ -360,15 +690,20 @@ async def get_price_compare(
 
         for date_str in dates:
             prices = get_prices_by_date(date_str)
-            prices_by_sku = {p['sku']: p for p in prices}
+            prices_by_sku: Dict[str, List[dict]] = {}
+            for price in prices:
+                prices_by_sku.setdefault(price['sku'], []).append(price)
 
             for sku in sku_list:
                 if sku in prices_by_sku:
-                    p = prices_by_sku[sku]
+                    p = _select_preferred_price_record(prices_by_sku[sku])
+                    if not p:
+                        continue
+                    unit_price = p.get('our_price') or p.get('unit_price', 0)
                     compare_data[sku].append({
                         "date": date_str,
-                        "price": p.get('unit_price', 0) * 10,
-                        "unitPrice": p.get('unit_price', 0)
+                        "price": unit_price * 10,
+                        "unitPrice": unit_price
                     })
 
         # 反转每个 SKU 的数据（按时间正序）
@@ -387,6 +722,29 @@ async def get_available_dates():
     return {
         "dates": get_all_price_dates(),
         "latest": get_latest_price_date()
+    }
+
+
+@app.get("/api/market/overview")
+async def get_market_overview():
+    """首页今日判断：综合行情、采购结论、关键事件。"""
+    latest_date = get_latest_price_date()
+    entries = {}
+    if latest_date:
+        data = load_simple_data(latest_date) or load_unified_data(latest_date)
+        entries = data.get("entries", {}) if data else {}
+
+    news_items = _filter_market_news(db_get_news(limit=50), limit=8)
+    judgement = _build_market_judgement(entries, news_items)
+
+    events = []
+    for item in news_items[:6]:
+        events.append(_format_news_item(item))
+
+    return {
+        "date": latest_date,
+        "judgement": judgement,
+        "events": events,
     }
 
 
@@ -415,37 +773,107 @@ async def get_news(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     category: Optional[str] = Query(default=None, description="新闻分类"),
-    source: Optional[str] = Query(default=None, description="新闻来源")
+    source: Optional[str] = Query(default=None, description="新闻来源"),
+    maxAgeHours: Optional[int] = Query(default=None, ge=1, le=8760, description="只返回最近 N 小时内新闻"),
+    minQuality: Optional[float] = Query(default=None, ge=0, le=100, description="最低质量分"),
+    minRelevance: Optional[float] = Query(default=None, ge=0, le=100, description="最低相关性分")
 ):
     """获取新闻列表（从 SQLite 数据库）"""
-    # 从数据库获取
-    news_items = db_get_news(limit=limit + offset, category=category)
-
-    # 转换格式
-    items = []
-    for i, item in enumerate(news_items[offset:offset + limit]):
-        tags = item.get("tags", "[]")
-        if isinstance(tags, str):
-            try:
-                tags = json.loads(tags)
-            except:
-                tags = []
-
-        items.append({
-            "id": str(item.get("id", i)),
-            "title": item.get("title", ""),
-            "summary": item.get("excerpt", ""),
-            "source": item.get("source", ""),
-            "url": item.get("source_url", ""),
-            "publishedAt": item.get("published_at", ""),
-            "category": item.get("category", ""),
-            "tags": tags
-        })
-
+    result = _query_news(
+        limit=limit,
+        offset=offset,
+        category=category,
+        source=source,
+        max_age_hours=maxAgeHours,
+        min_quality=minQuality,
+        min_relevance=minRelevance,
+    )
+    items = [_format_news_item(item, i) for i, item in enumerate(result["rows"])]
     return {
-        "total": len(items),
+        "total": result["total"],
         "items": items
     }
+
+
+@app.get("/api/information/status")
+async def get_information_status():
+    """信息展示与采集质量概览。"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) AS total FROM news")
+        total_news = cursor.fetchone()["total"]
+        from information_collector import age_days_for_hours
+        fresh_cutoff = (datetime.now() - timedelta(days=age_days_for_hours(48))).strftime("%Y-%m-%d")
+        cursor.execute("""
+            SELECT COUNT(*) AS total
+            FROM news
+            WHERE date(published_at) >= date(?)
+              AND COALESCE(quality_score, 0) >= 55
+              AND COALESCE(relevance_score, 0) >= 45
+        """, (fresh_cutoff,))
+        fresh_48h = cursor.fetchone()["total"]
+        cursor.execute("SELECT COUNT(DISTINCT source) AS total FROM news WHERE source IS NOT NULL AND source != ''")
+        source_count = cursor.fetchone()["total"]
+        cursor.execute("SELECT COUNT(*) AS total FROM knowledge")
+        total_knowledge = cursor.fetchone()["total"]
+        cursor.execute("SELECT MAX(created_at) AS latest FROM news")
+        latest_collect = cursor.fetchone()["latest"]
+        cursor.execute("""
+            SELECT category, COUNT(*) AS count
+            FROM news
+            GROUP BY category
+            ORDER BY count DESC
+            LIMIT 8
+        """)
+        categories = [dict(row) for row in cursor.fetchall()]
+        cursor.execute("""
+            SELECT source, COUNT(*) AS count, ROUND(AVG(quality_score), 1) AS avgQuality
+            FROM news
+            WHERE source IS NOT NULL AND source != ''
+            GROUP BY source
+            ORDER BY count DESC
+            LIMIT 8
+        """)
+        sources = [dict(row) for row in cursor.fetchall()]
+        cursor.execute("""
+            SELECT source, COUNT(*) AS count, ROUND(AVG(quality_score), 1) AS avgQuality
+            FROM news
+            WHERE date(published_at) >= date(?)
+              AND source IS NOT NULL AND source != ''
+            GROUP BY source
+            ORDER BY count DESC
+            LIMIT 8
+        """, (fresh_cutoff,))
+        fresh_sources = [dict(row) for row in cursor.fetchall()]
+        cursor.execute("""
+            SELECT ROUND(AVG(quality_score), 1) AS avg_quality,
+                   ROUND(AVG(relevance_score), 1) AS avg_relevance
+            FROM news
+        """)
+        score_row = dict(cursor.fetchone())
+
+    return {
+        "newsTotal": total_news,
+        "fresh48hTotal": fresh_48h,
+        "knowledgeTotal": total_knowledge,
+        "sourceCount": source_count,
+        "latestCollectedAt": latest_collect,
+        "avgQuality": score_row.get("avg_quality") or 0,
+        "avgRelevance": score_row.get("avg_relevance") or 0,
+        "categories": categories,
+        "sources": sources,
+        "freshSources": fresh_sources,
+    }
+
+
+@app.get("/api/information/health")
+async def get_information_health(hours: int = Query(default=48, ge=1, le=168)):
+    """实时信息聚合健康门禁。"""
+    try:
+        from realtime_pipeline import check_pipeline_health
+        return check_pipeline_health(hours=hours)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"信息聚合健康检查失败: {e}")
 
 
 @app.get("/api/news/{news_id}")
@@ -601,19 +1029,17 @@ async def list_sources(
 ):
     """获取信息源列表"""
     try:
-        from source_discovery import get_active_sources, get_pending_sources, init_source_table
+        from source_discovery import get_active_sources, get_all_sources, get_pending_sources, init_source_table, sync_source_metrics_from_news
 
         init_source_table()
+        sync_source_metrics_from_news()
 
         if status == "pending":
             sources = get_pending_sources()
         elif status == "active":
             sources = get_active_sources()
         else:
-            # 返回所有
-            active = get_active_sources()
-            pending = get_pending_sources()
-            sources = active + pending
+            sources = get_all_sources()
 
         return {
             "total": len(sources),
@@ -642,6 +1068,21 @@ async def discover_sources(max_per_seed: int = Query(default=5, ge=1, le=20)):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"启动发现失败: {e}")
+
+
+@app.post("/api/sources/seed-curated")
+async def seed_curated_sources():
+    """写入精选行业网站与微信公众号信息源。"""
+    try:
+        from source_discovery import seed_curated_sources as seed_sources
+        added = seed_sources()
+        return {
+            "status": "success",
+            "added": added,
+            "message": f"已新增精选信息源 {added} 个"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"写入精选源失败: {e}")
 
 
 @app.post("/api/sources/{source_id}/approve")
@@ -723,8 +1164,8 @@ async def admin_login(request: LoginRequest):
     if request.password != ADMIN_PASSWORD:
         raise HTTPException(status_code=401, detail="密码错误")
 
-    # 生成 token
-    token = secrets.token_urlsafe(32)
+    # 生成可跨后端重启验证的短期 token
+    token = _create_admin_token()
     _admin_tokens[token] = datetime.now()
 
     return {"token": token, "message": "登录成功"}
@@ -747,6 +1188,12 @@ async def get_admin_status(authorization: Optional[str] = Header(None)):
         news_count = cursor.fetchone()['count']
 
         # 信息源统计
+        try:
+            from source_discovery import init_source_table
+            init_source_table()
+        except Exception:
+            pass
+
         cursor.execute("SELECT COUNT(*) as count FROM news_sources WHERE status = 'active'")
         active_sources = cursor.fetchone()['count']
 
@@ -780,6 +1227,13 @@ async def admin_discover_sources(
     """管理员运行信息源发现"""
     verify_admin_token(authorization)
     return await discover_sources(max_per_seed)
+
+
+@app.post("/api/admin/sources/seed-curated")
+async def admin_seed_curated_sources(authorization: Optional[str] = Header(None)):
+    """管理员写入精选信息源"""
+    verify_admin_token(authorization)
+    return await seed_curated_sources()
 
 
 @app.post("/api/admin/sources/{source_id}/approve")
@@ -831,16 +1285,127 @@ async def admin_collect_data(
             else:
                 results.append(f"价格数据采集失败: {result.stderr[:100]}")
 
-        # 2. 新闻数据采集（复用 TrendRadar）
+        # 2. 新闻数据采集
         if sources in ["news", "all"] or not sources:
-            from news_collector import collect_news
-            news_count = len(collect_news(use_trendradar_db=False, use_industry_sites=True))
-            results.append(f"新闻采集成功，共 {news_count} 条")
+            from information_collector import collect_fresh_information
+            from ai_service import is_configured
+            news_count = len(collect_fresh_information(use_ai=is_configured(), limit=80))
+            results.append(f"48小时行业信息采集成功，新增 {news_count} 条")
+
+        # 3. 微信 URL 队列处理
+        if sources in ["wechat", "all"]:
+            from newscrawler_adapter import process_wechat_queue
+            result = process_wechat_queue(limit=10)
+            results.append(f"微信队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条")
+
+        if sources in ["news", "wechat", "all"] or not sources:
+            from source_discovery import sync_source_metrics_from_news
+            sync_source_metrics_from_news()
 
         return {"status": "success", "message": " | ".join(results)}
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"采集失败: {e}")
+
+
+@app.post("/api/admin/realtime/run")
+async def admin_run_realtime_pipeline(
+    hours: int = Query(default=48, ge=1, le=168),
+    authorization: Optional[str] = Header(None),
+):
+    """运行生产实时信息聚合流水线。"""
+    verify_admin_token(authorization)
+    try:
+        from realtime_pipeline import run_realtime_pipeline
+        return run_realtime_pipeline(hours=hours)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"实时聚合失败: {e}")
+
+
+@app.get("/api/admin/realtime/health")
+async def admin_get_realtime_health(
+    hours: int = Query(default=48, ge=1, le=168),
+    authorization: Optional[str] = Header(None),
+):
+    """查看生产实时信息聚合健康状态。"""
+    verify_admin_token(authorization)
+    try:
+        from realtime_pipeline import check_pipeline_health
+        return check_pipeline_health(hours=hours)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"实时聚合健康检查失败: {e}")
+
+
+@app.post("/api/admin/sources/maintain")
+async def admin_maintain_sources(authorization: Optional[str] = Header(None)):
+    """根据信源健康日志自动暂停低质量/长期无新内容信源。"""
+    verify_admin_token(authorization)
+    try:
+        from source_discovery import maintain_source_health
+        return {"status": "success", "result": maintain_source_health()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"信源维护失败: {e}")
+
+
+@app.post("/api/admin/wechat/urls")
+async def admin_enqueue_wechat_urls(
+    payload: WechatUrlEnqueueRequest,
+    authorization: Optional[str] = Header(None)
+):
+    """批量加入微信公众号文章 URL。"""
+    verify_admin_token(authorization)
+    try:
+        from newscrawler_adapter import enqueue_wechat_urls
+        result = enqueue_wechat_urls(
+            payload.text,
+            source_name=payload.sourceName,
+            priority=payload.priority,
+        )
+        return {"status": "success", **result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"加入微信 URL 队列失败: {e}")
+
+
+@app.get("/api/admin/wechat/queue")
+async def admin_list_wechat_queue(
+    status: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    authorization: Optional[str] = Header(None)
+):
+    """查看微信文章 URL 队列。"""
+    verify_admin_token(authorization)
+    init_db()
+    return {
+        "items": db_get_news_url_queue(status=status, limit=limit)
+    }
+
+
+@app.post("/api/admin/wechat/process")
+async def admin_process_wechat_queue(
+    limit: int = Query(default=10, ge=1, le=50),
+    authorization: Optional[str] = Header(None)
+):
+    """处理微信文章 URL 队列。"""
+    verify_admin_token(authorization)
+    try:
+        from newscrawler_adapter import process_wechat_queue
+        return process_wechat_queue(limit=limit)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"处理微信队列失败: {e}")
+
+
+@app.post("/api/admin/wechat/source-tasks")
+async def admin_enqueue_wechat_source_tasks(
+    limit: int = Query(default=20, ge=1, le=100),
+    authorization: Optional[str] = Header(None)
+):
+    """把公众号源转成待发现文章 URL 的任务。"""
+    verify_admin_token(authorization)
+    try:
+        from newscrawler_adapter import enqueue_wechat_source_discovery_tasks
+        return enqueue_wechat_source_discovery_tasks(limit=limit)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成公众号发现任务失败: {e}")
 
 
 # ============== 行业报告 API ==============

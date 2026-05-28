@@ -1,0 +1,176 @@
+"""
+生产实时信息聚合流水线。
+
+借鉴 Horizon 的运行方式：配置化信源 -> 最近时间窗抓取 -> 去重 ->
+评分过滤 -> AI 增强 -> 来源健康维护。默认聚焦最近 48 小时。
+"""
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Dict, List
+
+BACKEND_DIR = Path(__file__).resolve().parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from ai_service import is_configured
+from database import get_connection, init_db
+from information_collector import age_days_for_hours, collect_fresh_information, dedupe_existing_news, rescore_existing_news
+from newscrawler_adapter import process_wechat_queue
+from source_discovery import maintain_source_health, seed_curated_sources, sync_source_metrics_from_news
+
+
+def _fresh_status(hours: int) -> Dict:
+    cutoff = (datetime.now() - timedelta(days=age_days_for_hours(hours))).strftime("%Y-%m-%d")
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT COUNT(*) AS total,
+                   ROUND(AVG(quality_score), 1) AS avg_quality,
+                   ROUND(AVG(relevance_score), 1) AS avg_relevance,
+                   COUNT(DISTINCT source) AS source_count
+            FROM news
+            WHERE date(published_at) >= date(?)
+              AND COALESCE(quality_score, 0) >= ?
+              AND COALESCE(relevance_score, 0) >= ?
+        """, (
+            cutoff,
+            float(os.getenv("NEWS_FRESH_MIN_QUALITY", "55")),
+            float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "45")),
+        ))
+        summary = dict(cursor.fetchone())
+        cursor.execute("""
+            SELECT source, COUNT(*) AS count, ROUND(AVG(quality_score), 1) AS avg_quality
+            FROM news
+            WHERE date(published_at) >= date(?)
+            GROUP BY source
+            ORDER BY count DESC, avg_quality DESC
+            LIMIT 10
+        """, (cutoff,))
+        summary["sources"] = [dict(row) for row in cursor.fetchall()]
+        return summary
+
+
+def check_pipeline_health(
+    hours: int = 48,
+    min_items: int = None,
+    min_sources: int = None,
+    require_wechat: bool = None,
+) -> Dict:
+    min_items = min_items if min_items is not None else int(os.getenv("NEWS_HEALTH_MIN_ITEMS", "8"))
+    min_sources = min_sources if min_sources is not None else int(os.getenv("NEWS_HEALTH_MIN_SOURCES", "4"))
+    require_wechat = (
+        require_wechat
+        if require_wechat is not None
+        else os.getenv("NEWS_HEALTH_REQUIRE_WECHAT", "1") not in ["0", "false", "False"]
+    )
+
+    status = _fresh_status(hours)
+    sources: List[Dict] = status.get("sources") or []
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cutoff = (datetime.now() - timedelta(days=age_days_for_hours(hours))).strftime("%Y-%m-%d")
+        cursor.execute("""
+            SELECT COUNT(*) AS total
+            FROM news
+            WHERE date(published_at) >= date(?)
+              AND COALESCE(quality_score, 0) >= ?
+              AND COALESCE(relevance_score, 0) >= ?
+              AND (
+                  source LIKE '微信公众号-%'
+                  OR source_url LIKE 'https://mp.weixin.qq.com/%'
+                  OR source_url LIKE 'http://mp.weixin.qq.com/%'
+                  OR source_url LIKE 'https://weixin.sogou.com/%'
+              )
+        """, (
+            cutoff,
+            float(os.getenv("NEWS_FRESH_MIN_QUALITY", "55")),
+            float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "45")),
+        ))
+        wechat_count = cursor.fetchone()["total"]
+    issues = []
+    if (status.get("total") or 0) < min_items:
+        issues.append(f"fresh_items_below_threshold:{status.get('total') or 0}<{min_items}")
+    if (status.get("source_count") or 0) < min_sources:
+        issues.append(f"fresh_sources_below_threshold:{status.get('source_count') or 0}<{min_sources}")
+    if require_wechat and wechat_count <= 0:
+        issues.append("wechat_fresh_items_missing")
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT MAX(created_at) AS latest_created FROM news")
+        row = cursor.fetchone()
+        latest_created = row["latest_created"] if row else None
+
+    return {
+        "status": "healthy" if not issues else "degraded",
+        "ok": not issues,
+        "issues": issues,
+        "hours": hours,
+        "thresholds": {
+            "minItems": min_items,
+            "minSources": min_sources,
+            "requireWechat": require_wechat,
+        },
+        "wechatFreshCount": wechat_count,
+        "latestCreatedAt": latest_created,
+        "freshStatus": status,
+    }
+
+
+def run_realtime_pipeline(hours: int = 48, use_ai: bool = None) -> Dict:
+    init_db()
+    seed_added = seed_curated_sources()
+    ai_enabled = is_configured() if use_ai is None else use_ai
+
+    collected = collect_fresh_information(
+        hours=hours,
+        use_ai=ai_enabled,
+        limit=int(os.getenv("NEWS_FRESH_LIMIT", "80")),
+        min_relevance=float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "55")),
+        min_quality=float(os.getenv("NEWS_FRESH_MIN_QUALITY", "60")),
+    )
+    wechat_result = process_wechat_queue(limit=int(os.getenv("NEWS_WECHAT_QUEUE_LIMIT", "20")))
+    deduped = dedupe_existing_news()
+    rescored = rescore_existing_news(hours=hours)
+    synced = sync_source_metrics_from_news()
+    maintenance = maintain_source_health(
+        stale_days=int(os.getenv("NEWS_SOURCE_STALE_DAYS", "14")),
+        failure_threshold=int(os.getenv("NEWS_SOURCE_FAILURE_THRESHOLD", "5")),
+        min_quality=float(os.getenv("NEWS_SOURCE_MIN_QUALITY", "45")),
+    )
+
+    health = check_pipeline_health(hours=hours)
+
+    return {
+        "status": "success",
+        "hours": hours,
+        "seedAdded": seed_added,
+        "aiEnabled": ai_enabled,
+        "inserted": len(collected),
+        "wechat": wechat_result,
+        "deduped": deduped,
+        "rescored": rescored,
+        "sourceMetricsUpdated": synced,
+        "maintenance": maintenance,
+        "freshStatus": _fresh_status(hours),
+        "health": health,
+        "ranAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="运行实时羽绒行业信息聚合流水线")
+    parser.add_argument("--hours", type=int, default=48, help="实时内容时间窗，默认 48 小时")
+    parser.add_argument("--no-ai", action="store_true", help="禁用 AI 增强")
+    parser.add_argument("--health-check-only", action="store_true", help="只检查当前 48 小时内容健康状态")
+    args = parser.parse_args()
+
+    result = check_pipeline_health(hours=args.hours) if args.health_check_only else run_realtime_pipeline(hours=args.hours, use_ai=not args.no_ai)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if args.health_check_only and not result.get("ok"):
+        sys.exit(2)

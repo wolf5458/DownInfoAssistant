@@ -11,8 +11,10 @@ import re
 from typing import Optional, Dict, Any
 from dotenv import load_dotenv
 
-# 加载 .env
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+# 加载 .env；本地敏感配置可放在被 gitignore 的 .env.local 中覆盖。
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(_PROJECT_ROOT, ".env"))
+load_dotenv(os.path.join(_PROJECT_ROOT, ".env.local"), override=True)
 
 # ═══════════════════════════════════════════════════════════════
 # AI 配置
@@ -26,9 +28,41 @@ AI_CONFIG = {
     "MAX_TOKENS": 2000,
 }
 
+AI_FALLBACK_CONFIG = {
+    "API_KEY": os.environ.get("AI_FALLBACK_API_KEY", ""),
+    "BASE_URL": os.environ.get("AI_FALLBACK_BASE_URL", ""),
+    "MODEL": os.environ.get("AI_FALLBACK_MODEL", ""),
+}
+
 # 是否已配置
 def is_configured() -> bool:
-    return bool(AI_CONFIG["API_KEY"])
+    return bool(AI_CONFIG["API_KEY"] or AI_FALLBACK_CONFIG["API_KEY"])
+
+
+def _configured_providers() -> list:
+    providers = []
+    if AI_CONFIG["API_KEY"]:
+        providers.append({
+            "name": "primary",
+            "api_key": AI_CONFIG["API_KEY"],
+            "base_url": AI_CONFIG["BASE_URL"],
+            "model": AI_CONFIG["MODEL"],
+        })
+    if AI_FALLBACK_CONFIG["API_KEY"] and AI_FALLBACK_CONFIG["MODEL"]:
+        providers.append({
+            "name": "fallback",
+            "api_key": AI_FALLBACK_CONFIG["API_KEY"],
+            "base_url": AI_FALLBACK_CONFIG["BASE_URL"],
+            "model": AI_FALLBACK_CONFIG["MODEL"],
+        })
+    return providers
+
+
+def _litellm_model(provider: Dict[str, str]) -> str:
+    model = provider["model"]
+    if provider.get("base_url") and "/" not in model:
+        return f"openai/{model}"
+    return model
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -52,67 +86,55 @@ def call_ai(prompt: str, system_prompt: str = "", temperature: float = None, max
         print("  [AI] 未配置 API Key，跳过 AI 调用")
         return None
 
-    try:
-        import httpx
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+    messages.append({"role": "user", "content": prompt})
 
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-
-        url = f"{AI_CONFIG['BASE_URL']}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {AI_CONFIG['API_KEY']}",
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "model": AI_CONFIG["MODEL"],
-            "messages": messages,
-            "temperature": temperature or AI_CONFIG["TEMPERATURE"],
-            "max_tokens": max_tokens or AI_CONFIG["MAX_TOKENS"],
-        }
-
-        response = httpx.post(url, headers=headers, json=payload, timeout=30.0)
-        response.raise_for_status()
-        data = response.json()
-
-        content = data["choices"][0]["message"]["content"].strip()
-        return content
-
-    except ImportError:
-        # 回退到 requests
+    errors = []
+    for provider in _configured_providers():
         try:
-            import requests
-            messages = []
-            if system_prompt:
-                messages.append({"role": "system", "content": system_prompt})
-            messages.append({"role": "user", "content": prompt})
+            import litellm
 
-            url = f"{AI_CONFIG['BASE_URL']}/chat/completions"
-            headers = {
-                "Authorization": f"Bearer {AI_CONFIG['API_KEY']}",
-                "Content-Type": "application/json",
-            }
-            payload = {
-                "model": AI_CONFIG["MODEL"],
-                "messages": messages,
-                "temperature": temperature or AI_CONFIG["TEMPERATURE"],
-                "max_tokens": max_tokens or AI_CONFIG["MAX_TOKENS"],
-            }
+            response = litellm.completion(
+                model=_litellm_model(provider),
+                messages=messages,
+                api_key=provider["api_key"],
+                api_base=provider["base_url"] or None,
+                temperature=temperature if temperature is not None else AI_CONFIG["TEMPERATURE"],
+                max_tokens=max_tokens or AI_CONFIG["MAX_TOKENS"],
+            )
+            content = response.choices[0].message.content
+            if content:
+                return content.strip()
+        except Exception as litellm_error:
+            try:
+                import httpx
 
-            resp = requests.post(url, headers=headers, json=payload, timeout=30)
-            resp.raise_for_status()
-            data = resp.json()
-            content = data["choices"][0]["message"]["content"].strip()
-            return content
+                model = provider["model"].split("/", 1)[-1]
+                url = f"{provider['base_url'].rstrip('/')}/chat/completions"
+                headers = {
+                    "Authorization": f"Bearer {provider['api_key']}",
+                    "Content-Type": "application/json",
+                }
+                payload = {
+                    "model": model,
+                    "messages": messages,
+                    "temperature": temperature if temperature is not None else AI_CONFIG["TEMPERATURE"],
+                    "max_tokens": max_tokens or AI_CONFIG["MAX_TOKENS"],
+                }
 
-        except Exception as e:
-            print(f"  [AI] 调用失败: {e}")
-            return None
+                response = httpx.post(url, headers=headers, json=payload, timeout=30.0)
+                response.raise_for_status()
+                data = response.json()
+                content = data["choices"][0]["message"]["content"].strip()
+                if content:
+                    return content
+            except Exception as direct_error:
+                errors.append(f"{provider['name']}: litellm={litellm_error}; direct={direct_error}")
 
-    except Exception as e:
-        print(f"  [AI] 调用失败: {e}")
-        return None
+    print(f"  [AI] 调用失败: {' | '.join(errors)}")
+    return None
 
 
 def call_ai_json(prompt: str, system_prompt: str = "", temperature: float = None, max_tokens: int = None) -> Optional[Dict[str, Any]]:

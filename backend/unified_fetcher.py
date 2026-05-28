@@ -358,6 +358,8 @@ def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None, save
         for sku, entry in snapshot.entries.items():
             # 保存各数据源的原始记录
             for src_name, src_price in entry.source_prices.items():
+                if src_price.is_fallback:
+                    continue
                 prices_to_save.append({
                     'date': entry.date,
                     'sku': entry.sku,

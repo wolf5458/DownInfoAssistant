@@ -11,6 +11,10 @@ interface Source {
   relevance_score: number;
   content_count: number;
   status: string;
+  source_type?: string;
+  collect_method?: string;
+  authority?: number;
+  notes?: string;
   last_crawled: string | null;
   created_at: string;
 }
@@ -20,6 +24,7 @@ export function SourceManagePage() {
   const [loading, setLoading] = useState(true);
   const [discoverStatus, setDiscoverStatus] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'web' | 'wechat'>('all');
 
   useEffect(() => {
     loadSources();
@@ -33,6 +38,12 @@ export function SourceManagePage() {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (res.status === 401) {
+        localStorage.removeItem('admin_token');
+        localStorage.removeItem('admin_token_expiry');
+        window.location.reload();
+        return;
+      }
       const data = await res.json();
       setSources(data.sources || []);
     } catch (e) {
@@ -61,6 +72,24 @@ export function SourceManagePage() {
       }, 5000);
     } catch (e) {
       setDiscoverStatus('启动失败');
+    }
+  };
+
+  const seedCuratedSources = async () => {
+    setDiscoverStatus('正在写入精选行业源和微信公众号源...');
+    try {
+      const res = await fetch('/api/admin/sources/seed-curated', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
+        },
+      });
+      const data = await res.json();
+      setDiscoverStatus(data.message || '精选源写入完成');
+      loadSources();
+      setTimeout(() => setDiscoverStatus(null), 4000);
+    } catch (e) {
+      setDiscoverStatus('写入精选源失败');
     }
   };
 
@@ -110,14 +139,32 @@ export function SourceManagePage() {
   const statusColors: Record<string, string> = {
     active: 'bg-up/10 text-up',
     pending: 'bg-amber-100 text-amber-700',
+    paused: 'bg-border text-text-muted',
     rejected: 'bg-down/10 text-down',
   };
 
   const statusLabels: Record<string, string> = {
     active: '已启用',
     pending: '待审核',
+    paused: '已暂停',
     rejected: '已拒绝',
   };
+
+  const visibleSources = typeFilter === 'all'
+    ? sources
+    : sources.filter((source) => source.source_type === typeFilter);
+
+  const sourceStats = sources.reduce(
+    (acc, source) => {
+      acc.total += 1;
+      if (source.source_type === 'wechat') acc.wechat += 1;
+      if (source.source_type === 'web') acc.web += 1;
+      if (source.status === 'active') acc.active += 1;
+      if (source.status === 'pending') acc.pending += 1;
+      return acc;
+    },
+    { total: 0, web: 0, wechat: 0, active: 0, pending: 0 }
+  );
 
   return (
     <div className="space-y-6">
@@ -126,12 +173,20 @@ export function SourceManagePage() {
           <h1 className="font-display text-2xl font-bold text-text">信息源管理</h1>
           <p className="text-sm text-text-muted mt-1">管理和发现羽绒行业信息源</p>
         </div>
-        <button
-          onClick={runDiscovery}
-          className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast"
-        >
-          发现新信息源
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={seedCuratedSources}
+            className="px-4 py-2 bg-surface border border-primary text-primary rounded-md text-sm font-medium hover:bg-primary/5 transition-fast"
+          >
+            写入精选源
+          </button>
+          <button
+            onClick={runDiscovery}
+            className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast"
+          >
+            发现新信息源
+          </button>
+        </div>
       </div>
 
       {/* 发现状态 */}
@@ -141,8 +196,51 @@ export function SourceManagePage() {
         </div>
       )}
 
+      <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">全部信源</div>
+          <div className="text-2xl font-bold text-text mt-1">{sourceStats.total}</div>
+        </div>
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">网站源</div>
+          <div className="text-2xl font-bold text-text mt-1">{sourceStats.web}</div>
+        </div>
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">公众号源</div>
+          <div className="text-2xl font-bold text-primary mt-1">{sourceStats.wechat}</div>
+        </div>
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">已启用</div>
+          <div className="text-2xl font-bold text-up mt-1">{sourceStats.active}</div>
+        </div>
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">待接入/审核</div>
+          <div className="text-2xl font-bold text-accent mt-1">{sourceStats.pending}</div>
+        </div>
+      </section>
+
+      {sourceStats.wechat > 0 && (
+        <section className="bg-primary/5 rounded-lg border border-primary/20 p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="font-heading font-semibold text-text">微信公众号源需要文章 URL 激活</h3>
+              <p className="text-sm text-text-secondary mt-1">
+                当前公众号源已进入管理库，但微信平台不能像普通网站栏目一样直接遍历抓取。
+                先通过“数据采集”页粘贴公众号文章链接，系统提取正文后会反向更新公众号质量分和内容数。
+              </p>
+            </div>
+            <a
+              href="/admin/collect"
+              className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast flex-shrink-0"
+            >
+              去接入微信文章
+            </a>
+          </div>
+        </section>
+      )}
+
       {/* 筛选器 */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {(['all', 'active', 'pending'] as const).map((f) => (
           <button
             key={f}
@@ -156,17 +254,31 @@ export function SourceManagePage() {
             {f === 'all' ? '全部' : f === 'active' ? '已启用' : '待审核'}
           </button>
         ))}
+        <span className="w-px bg-border mx-1"></span>
+        {(['all', 'web', 'wechat'] as const).map((f) => (
+          <button
+            key={f}
+            onClick={() => setTypeFilter(f)}
+            className={`px-4 py-2 rounded-md text-sm font-medium transition-fast ${
+              typeFilter === f
+                ? 'bg-primary text-white'
+                : 'bg-surface border border-border text-text-secondary hover:border-primary'
+            }`}
+          >
+            {f === 'all' ? '全部类型' : f === 'web' ? '网站源' : '公众号源'}
+          </button>
+        ))}
       </div>
 
       {/* 信息源列表 */}
       <div className="bg-surface rounded-lg border border-border">
         {loading ? (
           <div className="p-8 text-center text-text-muted">加载中...</div>
-        ) : sources.length === 0 ? (
+        ) : visibleSources.length === 0 ? (
           <div className="p-8 text-center text-text-muted">暂无信息源</div>
         ) : (
           <div className="divide-y divide-border">
-            {sources.map((source) => (
+            {visibleSources.map((source) => (
               <div key={source.id} className="p-4 hover:bg-bg/50 transition-fast">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
@@ -175,6 +287,12 @@ export function SourceManagePage() {
                         {statusLabels[source.status] || source.status}
                       </span>
                       <span className="text-xs text-text-muted">{source.category}</span>
+                      {source.source_type && (
+                        <span className="text-xs text-text-muted">{source.source_type}</span>
+                      )}
+                      {source.collect_method && (
+                        <span className="text-xs text-text-muted">{source.collect_method}</span>
+                      )}
                     </div>
                     <h4 className="font-medium text-text truncate">{source.name}</h4>
                     <a
@@ -186,13 +304,25 @@ export function SourceManagePage() {
                       {source.url}
                     </a>
                     <div className="flex gap-4 mt-2 text-xs text-text-muted">
+                      <span>权威: {(source.authority || 0).toFixed(0)}</span>
                       <span>质量: {source.quality_score.toFixed(0)}</span>
                       <span>相关性: {source.relevance_score.toFixed(0)}</span>
-                      <span>内容数: {source.content_count}</span>
+                      <span>入库文章: {source.content_count}</span>
                     </div>
+                    {source.notes && (
+                      <p className="text-xs text-text-muted mt-2 line-clamp-2">{source.notes}</p>
+                    )}
                   </div>
 
                   <div className="flex gap-2 flex-shrink-0">
+                    {source.source_type === 'wechat' && (
+                      <a
+                        href="/admin/collect"
+                        className="px-3 py-1.5 border border-primary text-primary rounded text-xs font-medium hover:bg-primary/5 transition-fast"
+                      >
+                        接入文章
+                      </a>
+                    )}
                     {source.status === 'pending' && (
                       <>
                         <button
@@ -217,7 +347,7 @@ export function SourceManagePage() {
                         禁用
                       </button>
                     )}
-                    {source.status === 'rejected' && (
+                    {(source.status === 'rejected' || source.status === 'paused') && (
                       <button
                         onClick={() => approveSource(source.id)}
                         className="px-3 py-1.5 border border-border text-text-secondary rounded text-xs font-medium hover:border-up hover:text-up transition-fast"

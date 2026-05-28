@@ -310,11 +310,19 @@ def get_connection():
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-def collect_news(use_ai_filter: bool = True) -> List[Dict]:
+def collect_news(
+    use_ai_filter: bool = True,
+    use_trendradar_db: bool = True,
+    use_industry_sites: bool = True,
+    limit: int = 30,
+) -> List[Dict]:
     """
     采集新闻主流程
 
-    铁律：所有数据必须来自 TrendRadar
+    新流程委托 information_collector：
+    - TrendRadar 作为输入之一
+    - RSS/行业源作为补充
+    - 增量入库，不清空历史
 
     Args:
         use_ai_filter: 是否使用 AI 精确筛选（推荐）
@@ -322,67 +330,14 @@ def collect_news(use_ai_filter: bool = True) -> List[Dict]:
     Returns:
         新闻列表
     """
-    print("=" * 60)
-    print(f"羽绒行业新闻采集 v3.0 - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-    print("数据源：TrendRadar（热榜 + RSS）")
-    print("=" * 60)
+    from information_collector import collect_information
 
-    all_news = []
-
-    # 1. 从 TrendRadar 读取热榜数据
-    print("\n[1. TrendRadar 热榜数据]")
-    hot_news = read_trendradar_news_db()
-    all_news.extend(hot_news)
-
-    # 2. 从 TrendRadar 读取 RSS 数据
-    print("\n[2. TrendRadar RSS 数据]")
-    rss_news = read_trendradar_rss_db()
-    all_news.extend(rss_news)
-
-    # 3. 从 TrendRadar 行业爬虫获取行业新闻
-    print("\n[3. TrendRadar 行业爬虫]")
-    industry_news = fetch_trendradar_industry_news()
-    all_news.extend(industry_news)
-
-    print(f"\n[汇总] 共 {len(all_news)} 条原始数据")
-
-    # 3. 去重
-    seen_titles = set()
-    unique_news = []
-    for item in all_news:
-        title = item.get("title", "")
-        if title and title not in seen_titles:
-            seen_titles.add(title)
-            unique_news.append(item)
-
-    print(f"[去重] 去重后 {len(unique_news)} 条")
-
-    # 4. 关键词预筛选
-    print("\n[3. 关键词预筛选]")
-    pre_filtered = filter_with_keywords(unique_news)
-
-    # 5. AI 精确筛选
-    if use_ai_filter and pre_filtered:
-        print("\n[4. AI 精确筛选]")
-        final_news = filter_with_ai(pre_filtered)
-    else:
-        final_news = pre_filtered
-
-    # 6. 设置默认分类
-    for item in final_news:
-        item["category"] = "行业动态"
-        item["excerpt"] = item.get("summary", item.get("title", ""))[:80]
-        item["tags"] = []
-
-    # 7. 存入数据库
-    print("\n[5. 存入数据库]")
-    save_to_db(final_news)
-
-    print("=" * 60)
-    print(f"采集完成，共 {len(final_news)} 条羽绒行业相关新闻")
-    print("=" * 60)
-
-    return final_news
+    return collect_information(
+        use_trendradar=use_trendradar_db,
+        use_feeds=use_industry_sites,
+        use_ai=use_ai_filter,
+        limit=limit,
+    )
 
 
 # ═══════════════════════════════════════════════════════════════

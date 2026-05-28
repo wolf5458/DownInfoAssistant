@@ -16,7 +16,7 @@
 import os
 import re
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Set
 from urllib.parse import urljoin, urlparse
 import time
@@ -31,11 +31,39 @@ from database import get_connection
 
 # 种子网站（已知的高质量信息源）
 SEED_SOURCES = [
-    {"name": "羽绒金网", "url": "http://www.yrjw.com", "category": "价格行情"},
-    {"name": "中国羽绒信息网", "url": "http://www.cfd.com.cn", "category": "价格行情"},
-    {"name": "唐贸羽绒城", "url": "http://www.downmall.com", "category": "价格行情"},
-    {"name": "中国羽绒工业协会", "url": "http://www.cndown.org", "category": "行业协会"},
-    {"name": "纺织服装周刊", "url": "http://www.texweekly.com", "category": "行业媒体"},
+    {"name": "羽绒金网", "url": "http://www.yrjw.com", "category": "价格行情", "source_type": "web", "authority": 88, "collect_method": "html"},
+    {"name": "中国羽绒信息网", "url": "https://www.cfd.com.cn/", "category": "行业协会", "source_type": "web", "authority": 95, "collect_method": "html"},
+    {"name": "中国羽绒信息网-最新资讯", "url": "https://www.cfd.com.cn/index.php?s=%2FWeb%2FIndex%2Fthenew.html", "category": "行业协会", "source_type": "web", "authority": 96, "collect_method": "html"},
+    {"name": "中国羽绒信息网-市场行情", "url": "https://www.cfd.com.cn/index.php?s=%2FWeb%2FIndex%2Ftagnews%2Ftag_id%2F10.html", "category": "价格行情", "source_type": "web", "authority": 96, "collect_method": "html"},
+    {"name": "中国羽绒信息网-质量标准", "url": "https://www.cfd.com.cn/index.php?s=%2FWeb%2FStandard%2Fpreface.html", "category": "政策标准", "source_type": "web", "authority": 94, "collect_method": "html"},
+    {"name": "唐贸羽绒城", "url": "http://www.downmall.com", "category": "价格行情", "source_type": "web", "authority": 86, "collect_method": "html"},
+    {"name": "中国羽绒工业协会", "url": "http://www.cndown.org", "category": "行业协会", "source_type": "web", "authority": 95, "collect_method": "html"},
+    {"name": "中国纺织报", "url": "https://www.ctn1986.com/", "category": "行业媒体", "source_type": "web", "authority": 86, "collect_method": "html"},
+    {"name": "纺织中国在线-中国纺织报", "url": "https://www.ctn1986.com/index.php?c=content&a=list&catid=6", "category": "行业媒体", "source_type": "web", "authority": 84, "collect_method": "html"},
+    {"name": "纺织服装周刊", "url": "https://www.taweekly.com/", "category": "行业媒体", "source_type": "web", "authority": 84, "collect_method": "html"},
+    {"name": "中国服装协会", "url": "https://www.cnga.org.cn/", "category": "下游服装", "source_type": "web", "authority": 82, "collect_method": "html"},
+    {"name": "中国家用纺织品行业协会", "url": "https://www.hometex.org.cn/", "category": "下游家纺", "source_type": "web", "authority": 80, "collect_method": "html"},
+    {"name": "海关总署统计资讯", "url": "http://www.customs.gov.cn/customs/302249/302274/index.html", "category": "外贸海关", "source_type": "web", "authority": 90, "collect_method": "html"},
+    {"name": "Bing新闻-羽绒行业", "url": "https://www.bing.com/news/search?q=%E7%BE%BD%E7%BB%92+%E8%A1%8C%E4%B8%9A&format=rss&setlang=zh-CN", "category": "新闻搜索", "source_type": "web", "authority": 74, "collect_method": "rss"},
+    {"name": "Bing新闻-羽绒价格行情", "url": "https://www.bing.com/news/search?q=%E7%BE%BD%E7%BB%92+%E4%BB%B7%E6%A0%BC+%E8%A1%8C%E6%83%85&format=rss&setlang=zh-CN", "category": "新闻搜索", "source_type": "web", "authority": 76, "collect_method": "rss"},
+    {"name": "Bing新闻-羽绒进出口", "url": "https://www.bing.com/news/search?q=%E7%BE%BD%E7%BB%92+%E8%BF%9B%E5%87%BA%E5%8F%A3&format=rss&setlang=zh-CN", "category": "新闻搜索", "source_type": "web", "authority": 76, "collect_method": "rss"},
+    {"name": "Bing新闻-羽绒服供应链", "url": "https://www.bing.com/news/search?q=%E7%BE%BD%E7%BB%92%E6%9C%8D+%E4%BE%9B%E5%BA%94%E9%93%BE&format=rss&setlang=zh-CN", "category": "新闻搜索", "source_type": "web", "authority": 70, "collect_method": "rss"},
+    {"name": "Bing新闻-鸭绒鹅绒", "url": "https://www.bing.com/news/search?q=%E9%B8%AD%E7%BB%92+%E9%B9%85%E7%BB%92&format=rss&setlang=zh-CN", "category": "新闻搜索", "source_type": "web", "authority": 74, "collect_method": "rss"},
+]
+
+WECHAT_SEED_SOURCES = [
+    {"name": "中国羽绒工业协会", "url": "wechat://中国羽绒工业协会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 96, "collect_method": "manual_url", "notes": "协会官方公众号，适合通过微信搜一搜/人工投稿URL/合规第三方接口接入。"},
+    {"name": "中国纺织报", "url": "wechat://中国纺织报", "category": "微信公众号-媒体", "source_type": "wechat", "authority": 88, "collect_method": "manual_url", "notes": "权威纺织行业媒体公众号。"},
+    {"name": "纺织服装周刊", "url": "wechat://纺织服装周刊", "category": "微信公众号-媒体", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "纺织服装行业综合媒体公众号。"},
+    {"name": "中国服装协会", "url": "wechat://中国服装协会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 84, "collect_method": "manual_url", "notes": "下游服装产业政策、品牌、会议动态。"},
+    {"name": "中国家纺协会", "url": "wechat://中国家纺协会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 82, "collect_method": "manual_url", "notes": "羽绒被、家纺消费与标准相关信息。"},
+    {"name": "中国纺织工业联合会", "url": "wechat://中国纺织工业联合会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 90, "collect_method": "manual_url", "notes": "宏观政策、产业趋势、会议活动。"},
+    {"name": "中羽协", "url": "wechat://中羽协", "category": "微信公众号-协会", "source_type": "wechat", "authority": 96, "collect_method": "manual_url", "notes": "公开搜索中高相关公众号，重点关注协会通知、标准和出口数据。"},
+    {"name": "金绒golddown", "url": "wechat://金绒golddown", "category": "微信公众号-检测标准", "source_type": "wechat", "authority": 84, "collect_method": "manual_url", "notes": "公开搜索中出现多篇新国标解读内容。"},
+    {"name": "唐贸羽绒城", "url": "wechat://唐贸羽绒城", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "行情和价格类公众号，适合补充市场端信号。"},
+    {"name": "羽绒金网", "url": "wechat://羽绒金网", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "行情和行业文章公众号，需通过公开搜索和文章 URL 持续验证质量。"},
+    {"name": "为华检测", "url": "wechat://为华检测", "category": "微信公众号-检测标准", "source_type": "wechat", "authority": 80, "collect_method": "manual_url", "notes": "检测、标准、国标解读类内容来源。"},
+    {"name": "服装供应链管理", "url": "wechat://服装供应链管理", "category": "微信公众号-供应链", "source_type": "wechat", "authority": 74, "collect_method": "manual_url", "notes": "下游服装供应链视角，作为行业需求端补充。"},
 ]
 
 # 行业关键词（用于识别相关性）
@@ -79,7 +107,44 @@ def init_source_table():
                 notes TEXT
             )
         """)
+        _ensure_column(cursor, "news_sources", "source_type", "TEXT DEFAULT 'web'")
+        _ensure_column(cursor, "news_sources", "authority", "REAL DEFAULT 0")
+        _ensure_column(cursor, "news_sources", "collect_method", "TEXT DEFAULT 'html'")
+        _ensure_column(cursor, "news_sources", "tags", "TEXT")
+        _ensure_column(cursor, "news_sources", "failure_count", "INTEGER DEFAULT 0")
+        _ensure_column(cursor, "news_sources", "success_count", "INTEGER DEFAULT 0")
+        _ensure_column(cursor, "news_sources", "last_error", "TEXT")
+        _ensure_column(cursor, "news_sources", "last_success_at", "TEXT")
+        _ensure_column(cursor, "news_sources", "disabled_reason", "TEXT")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS source_quality_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_name TEXT NOT NULL,
+                source_url TEXT,
+                source_type TEXT DEFAULT 'web',
+                collect_method TEXT,
+                fetched_count INTEGER DEFAULT 0,
+                fresh_count INTEGER DEFAULT 0,
+                candidate_count INTEGER DEFAULT 0,
+                inserted_count INTEGER DEFAULT 0,
+                avg_quality REAL DEFAULT 0,
+                avg_relevance REAL DEFAULT 0,
+                status TEXT DEFAULT 'ok',
+                error TEXT,
+                run_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_source_quality_logs_source ON source_quality_logs(source_name)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_source_quality_logs_run_at ON source_quality_logs(run_at)")
         conn.commit()
+
+
+def _ensure_column(cursor, table: str, column: str, definition: str):
+    cursor.execute(f"PRAGMA table_info({table})")
+    columns = {row[1] for row in cursor.fetchall()}
+    if column not in columns:
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def add_source(source: Dict) -> bool:
@@ -89,16 +154,22 @@ def add_source(source: Dict) -> bool:
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT OR IGNORE INTO news_sources
-                (name, url, category, quality_score, relevance_score, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (name, url, category, source_type, authority, collect_method, quality_score,
+                 relevance_score, status, created_at, notes, tags)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 source.get("name", ""),
                 source.get("url", ""),
                 source.get("category", "其他"),
+                source.get("source_type", "web"),
+                source.get("authority", source.get("quality_score", 0)),
+                source.get("collect_method", "html"),
                 source.get("quality_score", 0),
                 source.get("relevance_score", 0),
                 source.get("status", "pending"),
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                source.get("notes"),
+                json.dumps(source.get("tags", []), ensure_ascii=False),
             ))
             conn.commit()
             return cursor.rowcount > 0
@@ -136,6 +207,27 @@ def get_active_sources() -> List[Dict]:
         return [dict(row) for row in cursor.fetchall()]
 
 
+def get_active_collect_sources(source_type: Optional[str] = None, collect_method: Optional[str] = None) -> List[Dict]:
+    """获取启用且可被采集器使用的信息源。"""
+    clauses = ["status = 'active'"]
+    params = []
+    if source_type:
+        clauses.append("source_type = ?")
+        params.append(source_type)
+    if collect_method:
+        clauses.append("collect_method = ?")
+        params.append(collect_method)
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"""
+            SELECT * FROM news_sources
+            WHERE {' AND '.join(clauses)}
+            ORDER BY authority DESC, quality_score DESC, relevance_score DESC
+        """, params)
+        return [dict(row) for row in cursor.fetchall()]
+
+
 def get_pending_sources() -> List[Dict]:
     """获取待审核的信息源"""
     with get_connection() as conn:
@@ -146,6 +238,234 @@ def get_pending_sources() -> List[Dict]:
             ORDER BY relevance_score DESC
         """)
         return [dict(row) for row in cursor.fetchall()]
+
+
+def get_all_sources() -> List[Dict]:
+    """获取所有信息源，包括 paused/rejected。"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM news_sources
+            ORDER BY
+              CASE status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
+              authority DESC, quality_score DESC, relevance_score DESC
+        """)
+        return [dict(row) for row in cursor.fetchall()]
+
+
+def sync_source_metrics_from_news() -> int:
+    """根据已入库新闻反写信源内容数、平均质量和最近抓取日期。"""
+    init_source_table()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM news_sources")
+        source_names = {row["name"] for row in cursor.fetchall()}
+        cursor.execute("""
+            SELECT source,
+                   COUNT(*) AS content_count,
+                   SUM(COALESCE(quality_score, 0)) AS quality_sum,
+                   SUM(COALESCE(relevance_score, 0)) AS relevance_sum,
+                   MAX(created_at) AS last_crawled
+            FROM news
+            WHERE source IS NOT NULL AND source != ''
+            GROUP BY source
+        """)
+        rows = [dict(row) for row in cursor.fetchall()]
+
+        metrics = {}
+        for row in rows:
+            raw_source = row["source"]
+            target = raw_source if raw_source in source_names else None
+            if not target and "中国羽绒信息网" in raw_source:
+                target = "中国羽绒信息网"
+            if not target:
+                is_wechat = raw_source.startswith("微信公众号-")
+                source_name = raw_source.replace("微信公众号-", "", 1) if is_wechat else raw_source
+                source_url = f"wechat://{source_name}" if is_wechat else f"discovered://{raw_source}"
+                cursor.execute("""
+                    INSERT OR IGNORE INTO news_sources
+                    (name, url, category, source_type, authority, collect_method, status, created_at, notes)
+                    VALUES (?, ?, ?, ?, 60, ?, 'active', ?, '由已入库文章反向沉淀')
+                """, (
+                    raw_source,
+                    source_url,
+                    "微信公众号-反向发现" if is_wechat else "新闻反向发现",
+                    "wechat" if is_wechat else "web",
+                    "sogou_search" if is_wechat else "derived",
+                    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                ))
+                target = raw_source
+                source_names.add(raw_source)
+
+            bucket = metrics.setdefault(target, {
+                "count": 0,
+                "quality_sum": 0,
+                "relevance_sum": 0,
+                "last_crawled": None,
+            })
+            bucket["count"] += row["content_count"] or 0
+            bucket["quality_sum"] += row["quality_sum"] or 0
+            bucket["relevance_sum"] += row["relevance_sum"] or 0
+            if row["last_crawled"] and (
+                not bucket["last_crawled"] or row["last_crawled"] > bucket["last_crawled"]
+            ):
+                bucket["last_crawled"] = row["last_crawled"]
+
+        cursor.execute("UPDATE news_sources SET content_count = 0, last_crawled = NULL")
+        updated = 0
+        for name, metric in metrics.items():
+            count = metric["count"] or 0
+            avg_quality = round(metric["quality_sum"] / count, 1) if count else 0
+            avg_relevance = round(metric["relevance_sum"] / count, 1) if count else 0
+            cursor.execute("""
+                UPDATE news_sources
+                SET content_count = ?,
+                    quality_score = CASE WHEN ? > 0 THEN ? ELSE quality_score END,
+                    relevance_score = CASE WHEN ? > 0 THEN ? ELSE relevance_score END,
+                    last_crawled = ?
+                WHERE name = ?
+            """, (
+                count,
+                avg_quality,
+                avg_quality,
+                avg_relevance,
+                avg_relevance,
+                metric["last_crawled"],
+                name,
+            ))
+            updated += cursor.rowcount
+        conn.commit()
+        return updated
+
+
+def record_source_quality_log(
+    source_name: str,
+    fetched_count: int = 0,
+    fresh_count: int = 0,
+    candidate_count: int = 0,
+    inserted_count: int = 0,
+    avg_quality: float = 0,
+    avg_relevance: float = 0,
+    status: str = "ok",
+    error: Optional[str] = None,
+) -> None:
+    """记录单个信源在一次采集运行中的表现，用于后续自动维护。"""
+    init_source_table()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT url, source_type, collect_method
+            FROM news_sources
+            WHERE name = ?
+            LIMIT 1
+        """, (source_name,))
+        source = cursor.fetchone()
+        cursor.execute("""
+            INSERT INTO source_quality_logs
+            (source_name, source_url, source_type, collect_method, fetched_count, fresh_count,
+             candidate_count, inserted_count, avg_quality, avg_relevance, status, error, run_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            source_name,
+            source["url"] if source else None,
+            source["source_type"] if source else "web",
+            source["collect_method"] if source else None,
+            fetched_count,
+            fresh_count,
+            candidate_count,
+            inserted_count,
+            avg_quality,
+            avg_relevance,
+            status,
+            error,
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        ))
+        if status == "ok" and (fresh_count > 0 or inserted_count > 0):
+            cursor.execute("""
+                UPDATE news_sources
+                SET success_count = COALESCE(success_count, 0) + 1,
+                    failure_count = 0,
+                    last_success_at = ?,
+                    last_error = NULL
+                WHERE name = ?
+            """, (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), source_name))
+        elif status in {"failed", "stale"}:
+            cursor.execute("""
+                UPDATE news_sources
+                SET failure_count = COALESCE(failure_count, 0) + 1,
+                    last_error = ?
+                WHERE name = ?
+            """, (error or status, source_name))
+        conn.commit()
+
+
+def maintain_source_health(stale_days: int = 14, failure_threshold: int = 5, min_quality: float = 45) -> Dict[str, int]:
+    """根据信源表现自动降权/暂停，形成发现-采集-维护闭环。"""
+    init_source_table()
+    sync_source_metrics_from_news()
+    now = datetime.now()
+    stats = {"paused": 0, "reactivated": 0, "kept": 0}
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM news_sources")
+        sources = [dict(row) for row in cursor.fetchall()]
+
+        for source in sources:
+            status = source.get("status")
+            source_type = source.get("source_type") or "web"
+            collect_method = source.get("collect_method") or "html"
+            content_count = int(source.get("content_count") or 0)
+            quality = float(source.get("quality_score") or 0)
+            failures = int(source.get("failure_count") or 0)
+            last_crawled = source.get("last_crawled")
+
+            if source_type == "wechat" and collect_method == "manual_url" and content_count == 0:
+                stats["kept"] += 1
+                continue
+
+            stale = False
+            if last_crawled:
+                try:
+                    stale = now - datetime.strptime(last_crawled[:19], "%Y-%m-%d %H:%M:%S") > timedelta(days=stale_days)
+                except ValueError:
+                    stale = True
+            elif content_count > 0:
+                stale = True
+
+            should_pause = (
+                status == "active"
+                and (
+                    failures >= failure_threshold
+                    or (content_count > 0 and quality < min_quality)
+                    or stale
+                )
+            )
+
+            if should_pause:
+                reason = "连续采集失败" if failures >= failure_threshold else "低质量" if quality < min_quality else "长期无新内容"
+                cursor.execute("""
+                    UPDATE news_sources
+                    SET status = 'paused',
+                        disabled_reason = ?,
+                        notes = COALESCE(notes, '')
+                    WHERE id = ?
+                """, (reason, source["id"]))
+                stats["paused"] += cursor.rowcount
+            elif status == "paused" and content_count > 0 and quality >= min_quality and not stale:
+                cursor.execute("""
+                    UPDATE news_sources
+                    SET status = 'active',
+                        disabled_reason = NULL
+                    WHERE id = ?
+                """, (source["id"],))
+                stats["reactivated"] += cursor.rowcount
+            else:
+                stats["kept"] += 1
+
+        conn.commit()
+
+    return stats
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -352,8 +672,7 @@ def run_discovery(max_per_seed: int = 5):
     init_source_table()
 
     # 首先确保种子源在数据库中
-    for seed in SEED_SOURCES:
-        add_source({**seed, "status": "active", "quality_score": 80})
+    seed_curated_sources()
 
     # 从每个种子源发现新源
     total_discovered = 0
@@ -374,6 +693,22 @@ def run_discovery(max_per_seed: int = 5):
             print(f"    相关性: {s['relevance_score']}, 质量: {s['quality_score']}")
 
 
+def seed_curated_sources() -> int:
+    """写入人工精选的高质量网站源和微信公众号源。"""
+    init_source_table()
+    added = 0
+    for seed in [*SEED_SOURCES, *WECHAT_SEED_SOURCES]:
+        source = {
+            **seed,
+            "status": "active" if seed.get("source_type") != "wechat" else "pending",
+            "quality_score": seed.get("quality_score", seed.get("authority", 70)),
+            "relevance_score": seed.get("relevance_score", 70),
+        }
+        if add_source(source):
+            added += 1
+    return added
+
+
 # ═══════════════════════════════════════════════════════════════
 # 测试
 # ═══════════════════════════════════════════════════════════════
@@ -385,6 +720,7 @@ if __name__ == "__main__":
     parser.add_argument("--run", action="store_true", help="运行信息源发现")
     parser.add_argument("--list", action="store_true", help="列出所有信息源")
     parser.add_argument("--pending", action="store_true", help="列出待审核信息源")
+    parser.add_argument("--seed-curated", action="store_true", help="写入精选行业网站和微信公众号源")
 
     args = parser.parse_args()
 
@@ -392,6 +728,9 @@ if __name__ == "__main__":
 
     if args.run:
         run_discovery()
+    elif args.seed_curated:
+        added = seed_curated_sources()
+        print(f"已新增精选信息源 {added} 个")
     elif args.list:
         sources = get_active_sources()
         print(f"\n已启用的信息源 ({len(sources)} 个):")

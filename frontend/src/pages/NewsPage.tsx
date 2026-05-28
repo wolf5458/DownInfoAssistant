@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react';
 import { Chip } from '../components/price';
 import { NewsCard } from '../components/news';
-import { newsApi } from '../services/api';
+import { informationApi, newsApi, type InformationStatus } from '../services/api';
 
-const categories = ['全部', '行业动态', '市场分析', '科技前沿', '政策法规', '品牌资讯'];
+const fallbackCategories = ['全部', '行情价格', '市场分析', '政策标准', '专业知识', '行业动态'];
 
 interface NewsItem {
   id: string;
@@ -14,6 +14,12 @@ interface NewsItem {
   excerpt: string;
   source: string;
   publishedAt: string;
+  relevanceScore?: number;
+  qualityScore?: number;
+  impactDirection?: string;
+  impactIntensity?: string;
+  impactTargets?: string[] | string;
+  eventType?: string;
 }
 
 interface NewsItemWithDate extends NewsItem {
@@ -23,19 +29,30 @@ interface NewsItemWithDate extends NewsItem {
 export function NewsPage() {
   const [activeCategory, setActiveCategory] = useState('全部');
   const [news, setNews] = useState<NewsItemWithDate[]>([]);
+  const [status, setStatus] = useState<InformationStatus | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadNews() {
       setLoading(true);
       try {
-        const result = await newsApi.getList({ limit: 100 });
+        const freshResult = await newsApi.getList({
+          limit: 100,
+          maxAgeHours: 48,
+          minQuality: 55,
+          minRelevance: 45,
+        });
+        const result = freshResult.items.length > 0
+          ? freshResult
+          : await newsApi.getList({ limit: 100 });
+        const infoStatus = await informationApi.getStatus();
         // 转换 publishedAt 为 date (NewsCard 需要 date 字段)
         const items = result.items.map((n: NewsItem) => ({
           ...n,
           date: n.publishedAt,
         }));
         setNews(items);
+        setStatus(infoStatus);
       } catch (error) {
         console.error('加载新闻失败:', error);
       } finally {
@@ -47,14 +64,60 @@ export function NewsPage() {
 
   const filteredNews = activeCategory === '全部'
     ? news
-    : news.filter(n => n.category === activeCategory);
+    : news.filter(n => n.category === activeCategory || n.eventType === activeCategory);
+
+  const categories = status?.categories?.length
+    ? ['全部', ...status.categories.map((item) => item.category).filter(Boolean)]
+    : fallbackCategories;
+
+  const topSources = (status?.freshSources?.length ? status.freshSources : status?.sources)?.slice(0, 4) || [];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl text-text">行业新闻</h1>
+        <div>
+          <h1 className="font-display text-3xl text-text">行业信息流</h1>
+          <p className="text-sm text-text-muted mt-1">
+            按质量、相关性和时效排序，优先展示可影响行情判断的信息
+          </p>
+        </div>
         <span className="text-sm text-text-muted">共 {filteredNews.length} 条</span>
       </div>
+
+      {status && (
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-surface border border-border rounded-lg p-4">
+            <div className="text-xs text-text-muted">48小时精选</div>
+            <div className="text-2xl font-bold text-text mt-1">{status.fresh48hTotal ?? 0}</div>
+          </div>
+          <div className="bg-surface border border-border rounded-lg p-4">
+            <div className="text-xs text-text-muted">有效来源</div>
+            <div className="text-2xl font-bold text-text mt-1">{status.sourceCount}</div>
+          </div>
+          <div className="bg-surface border border-border rounded-lg p-4">
+            <div className="text-xs text-text-muted">平均质量</div>
+            <div className="text-2xl font-bold text-primary mt-1">{Math.round(status.avgQuality || 0)}</div>
+          </div>
+          <div className="bg-surface border border-border rounded-lg p-4">
+            <div className="text-xs text-text-muted">知识沉淀</div>
+            <div className="text-2xl font-bold text-text mt-1">{status.knowledgeTotal}</div>
+          </div>
+        </section>
+      )}
+
+      {topSources.length > 0 && (
+        <section className="bg-surface rounded-lg border border-border p-4">
+          <div className="text-xs font-semibold text-text-muted mb-3">主要来源</div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {topSources.map((source) => (
+              <div key={source.source} className="rounded-md bg-bg border border-border px-3 py-2">
+                <div className="text-sm font-semibold text-text line-clamp-1">{source.source}</div>
+                <div className="text-xs text-text-muted mt-1">{source.count} 条 · 质量 {Math.round(source.avgQuality || 0)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 分类筛选 */}
       <div className="flex flex-wrap gap-2">

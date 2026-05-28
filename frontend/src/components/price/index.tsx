@@ -68,7 +68,13 @@ interface OurPriceCardProps {
   algorithm: string;
   sourceCount: number;
   change: number;
-  sourcePrices?: Record<string, { unitPrice: number; date: string; sevenDayFluctuation: number }>;
+  sourcePrices?: Record<string, {
+    unitPrice: number;
+    date: string;
+    sevenDayFluctuation: number;
+    isFallback?: boolean;
+    isOutlier?: boolean;
+  }>;
 }
 
 export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, sourcePrices }: OurPriceCardProps) {
@@ -126,8 +132,14 @@ export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, 
         <div className="mt-3 pt-3 border-t border-primary/20 space-y-1.5">
           {Object.entries(sourcePrices).map(([src, data]) => (
             <div key={src} className="flex items-center justify-between text-xs">
-              <span className="text-text-muted">{SOURCE_NAMES[src] || src}</span>
-              <span className="font-medium text-text">¥{formatPrice(data.unitPrice)}</span>
+              <span className="text-text-muted">
+                {SOURCE_NAMES[src] || src}
+                {data.isFallback && <span className="ml-1 text-accent">回补</span>}
+                {data.isOutlier && <span className="ml-1 text-down">异常</span>}
+              </span>
+              <span className={cn("font-medium", data.isOutlier ? "text-down line-through" : "text-text")}>
+                ¥{formatPrice(data.unitPrice)}
+              </span>
             </div>
           ))}
         </div>
@@ -304,11 +316,14 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
                           {Object.entries(entry.sourcePrices).map(([src, data]) => (
                             <span key={src} className={cn(
                               'text-[10px] px-1.5 py-0.5 rounded font-medium',
+                              data.isOutlier ? 'line-through opacity-70' : '',
                               src === 'cn_down' ? 'bg-primary/6 text-primary' :
                               src === 'cfd' ? 'bg-accent/10 text-accent' :
                               'bg-border text-text-secondary'
                             )}>
                               {SOURCE_NAMES[src]?.slice(0, 2) || src}: ¥{formatPrice(data.unitPrice)}
+                              {data.isFallback ? ' 回补' : ''}
+                              {data.isOutlier ? ' 异常' : ''}
                             </span>
                           ))}
                         </div>

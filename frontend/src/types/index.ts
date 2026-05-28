@@ -29,7 +29,16 @@ export interface PriceEntry {
   ourPrice?: number;     // 我们的报价 (元/kg)
   algorithm?: string;    // 算法: "three_source_avg" | "two_source_avg" | "single_source" | "no_data"
   sourceCount?: number;  // 数据源数量
-  sourcePrices?: Record<string, { unitPrice: number; date: string; sevenDayFluctuation: number }>;
+  sourcePrices?: Record<string, {
+    unitPrice: number;
+    date: string;
+    sevenDayFluctuation: number;
+    isFallback?: boolean;
+    fallbackReason?: string;
+    previousUnitPrice?: number | null;
+    dayChangePct?: number | null;
+    isOutlier?: boolean;
+  }>;
 }
 
 /** 价格快照 */
@@ -65,7 +74,12 @@ export interface NewsItem {
   imageUrl?: string;
   tags: string[];
   relevanceScore?: number;   // AI 评分
+  qualityScore?: number;
   sentimentScore?: number;   // 情感分 -1~1
+  impactDirection?: '利多' | '利空' | '中性' | string;
+  impactIntensity?: '强' | '中' | '弱' | string;
+  impactTargets?: string[] | string;
+  eventType?: string;
 }
 
 // ═══════════════════════════════════════════════════

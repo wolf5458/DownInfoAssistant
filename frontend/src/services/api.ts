@@ -38,6 +38,11 @@ export interface SourcePrice {
   unitPrice: number;
   date: string;
   sevenDayFluctuation: number;
+  isFallback?: boolean;
+  fallbackReason?: string;
+  previousUnitPrice?: number | null;
+  dayChangePct?: number | null;
+  isOutlier?: boolean;
 }
 
 /** 统一价格条目 */
@@ -104,6 +109,44 @@ export interface QualityMetrics {
   timeliness: number;
   accuracy: number;
   overall_score: number;
+}
+
+export interface MarketJudgement {
+  stance: 'strong' | 'steady' | 'weak' | 'neutral' | string;
+  title: string;
+  summary: string;
+  reasons: string[];
+  riskFlags: string[];
+  updatedAt: string;
+}
+
+export interface MarketEvent {
+  id: string;
+  title: string;
+  excerpt: string;
+  source: string;
+  publishedAt: string;
+  category: string;
+  tags: string[];
+  relevanceScore?: number;
+  qualityScore?: number;
+  impactDirection?: string;
+  impactIntensity?: string;
+  impactTargets?: string[];
+  eventType?: string;
+}
+
+export interface InformationStatus {
+  newsTotal: number;
+  fresh48hTotal?: number;
+  knowledgeTotal: number;
+  sourceCount: number;
+  latestCollectedAt: string | null;
+  avgQuality: number;
+  avgRelevance: number;
+  categories: Array<{ category: string; count: number }>;
+  sources: Array<{ source: string; count: number; avgQuality: number }>;
+  freshSources?: Array<{ source: string; count: number; avgQuality: number }>;
 }
 
 // ═══════════════════════════════════════════════════
@@ -210,6 +253,22 @@ export const priceApi = {
 };
 
 // ═══════════════════════════════════════════════════
+// 行情总览 API
+// ═══════════════════════════════════════════════════
+
+export const marketApi = {
+  async getOverview(): Promise<{
+    date: string | null;
+    judgement: MarketJudgement;
+    events: MarketEvent[];
+  } | null> {
+    const res = await fetch(`${API_BASE}/api/market/overview`);
+    if (!res.ok) return null;
+    return await res.json();
+  },
+};
+
+// ═══════════════════════════════════════════════════
 // 新闻 API
 // ═══════════════════════════════════════════════════
 
@@ -220,15 +279,29 @@ export const newsApi = {
     source?: string;
     limit?: number;
     offset?: number;
+    maxAgeHours?: number;
+    minQuality?: number;
+    minRelevance?: number;
   }): Promise<{ total: number; items: NewsItem[] }> {
     const searchParams = new URLSearchParams();
     if (params?.category) searchParams.set('category', params.category);
     if (params?.source) searchParams.set('source', params.source);
     if (params?.limit) searchParams.set('limit', String(params.limit));
     if (params?.offset) searchParams.set('offset', String(params.offset));
+    if (params?.maxAgeHours) searchParams.set('maxAgeHours', String(params.maxAgeHours));
+    if (params?.minQuality !== undefined) searchParams.set('minQuality', String(params.minQuality));
+    if (params?.minRelevance !== undefined) searchParams.set('minRelevance', String(params.minRelevance));
 
     const res = await fetch(`${API_BASE}/api/news?${searchParams}`);
     if (!res.ok) return { total: 0, items: [] };
+    return await res.json();
+  },
+};
+
+export const informationApi = {
+  async getStatus(): Promise<InformationStatus | null> {
+    const res = await fetch(`${API_BASE}/api/information/status`);
+    if (!res.ok) return null;
     return await res.json();
   },
 };

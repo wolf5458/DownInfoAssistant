@@ -10,7 +10,7 @@ DownInfoAssistant 数据库模块
 
 import sqlite3
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
 from contextlib import contextmanager
 
@@ -89,6 +89,16 @@ def init_db():
 
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_published ON news(published_at)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_category ON news(category)")
+        _ensure_column(cursor, "news", "relevance_score", "REAL DEFAULT 0")
+        _ensure_column(cursor, "news", "quality_score", "REAL DEFAULT 0")
+        _ensure_column(cursor, "news", "impact_direction", "TEXT")
+        _ensure_column(cursor, "news", "impact_intensity", "TEXT")
+        _ensure_column(cursor, "news", "impact_targets", "TEXT")
+        _ensure_column(cursor, "news", "event_type", "TEXT")
+        _ensure_column(cursor, "news", "score_detail", "TEXT")
+        _ensure_column(cursor, "news", "content_hash", "TEXT")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_relevance ON news(relevance_score)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_content_hash ON news(content_hash)")
 
         # ═════════════════════════════════════════════════════════
         # 专业知识表
@@ -109,8 +119,39 @@ def init_db():
 
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge(category)")
 
+        # ═════════════════════════════════════════════════════════
+        # 微信/外部文章 URL 队列
+        # ═════════════════════════════════════════════════════════
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS news_url_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT UNIQUE NOT NULL,
+                platform TEXT DEFAULT 'wechat',
+                source_name TEXT,
+                task_type TEXT DEFAULT 'article',
+                status TEXT DEFAULT 'pending',
+                priority INTEGER DEFAULT 0,
+                attempts INTEGER DEFAULT 0,
+                last_error TEXT,
+                article_id INTEGER,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_url_queue_status ON news_url_queue(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_url_queue_platform ON news_url_queue(platform)")
+        _ensure_column(cursor, "news_url_queue", "task_type", "TEXT DEFAULT 'article'")
+
         conn.commit()
         print(f"✓ 数据库初始化完成: {get_db_path()}")
+
+
+def _ensure_column(cursor, table: str, column: str, definition: str):
+    """SQLite 轻量迁移：缺列时追加列。"""
+    cursor.execute(f"PRAGMA table_info({table})")
+    columns = {row[1] for row in cursor.fetchall()}
+    if column not in columns:
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -213,6 +254,87 @@ def get_price_for_fluctuation(sku: str, source: str, date: str, days_ago: int = 
         return row['unit_price'] if row else None
 
 
+def get_latest_source_price_before(
+    sku: str,
+    source: str,
+    before_date: str,
+    max_age_days: int = 1,
+) -> Optional[Dict]:
+    """
+    获取某 SKU 某来源在指定日期之前的最近价格。
+
+    用于综合报价缺源回补：如果某个来源今天延迟或缺失，允许使用该来源前一日价格参与计算。
+    """
+    try:
+        before = datetime.strptime(before_date, "%Y-%m-%d")
+        min_date = (before - timedelta(days=max_age_days)).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT date, sku, standard, feather_type, specification, unit_price, source
+            FROM prices
+            WHERE sku = ?
+              AND source = ?
+              AND source != 'weighted'
+              AND date < ?
+              AND date >= ?
+            ORDER BY date DESC
+            LIMIT 1
+        """, (sku, source, before_date, min_date))
+        row = cursor.fetchone()
+        return dict(row) if row else None
+
+
+def get_recent_sources_for_sku(
+    sku: str,
+    before_date: str,
+    lookback_days: int = 14,
+) -> List[str]:
+    """获取某 SKU 近期出现过的原始数据源，用于判断该 SKU 理应有哪些来源。"""
+    try:
+        before = datetime.strptime(before_date, "%Y-%m-%d")
+        min_date = (before - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+    except ValueError:
+        return []
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT DISTINCT source
+            FROM prices
+            WHERE sku = ?
+              AND source != 'weighted'
+              AND date < ?
+              AND date >= ?
+            ORDER BY source
+        """, (sku, before_date, min_date))
+        return [row['source'] for row in cursor.fetchall()]
+
+
+def get_recent_skus_before(before_date: str, lookback_days: int = 14) -> List[str]:
+    """获取指定日期前近期出现过的 SKU，用于整日缺失时仍可做短期回补。"""
+    try:
+        before = datetime.strptime(before_date, "%Y-%m-%d")
+        min_date = (before - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+    except ValueError:
+        return []
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT DISTINCT sku
+            FROM prices
+            WHERE source != 'weighted'
+              AND date < ?
+              AND date >= ?
+            ORDER BY sku
+        """, (before_date, min_date))
+        return [row['sku'] for row in cursor.fetchall()]
+
+
 def update_fluctuation(sku: str, source: str, date: str, fluctuation: float):
     """更新指定记录的涨跌幅"""
     with get_connection() as conn:
@@ -255,12 +377,20 @@ def insert_news(data: Dict) -> int:
         cursor = conn.cursor()
         try:
             cursor.execute("""
-                INSERT INTO news (title, excerpt, content, category, source, source_url, tags, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO news (
+                    title, excerpt, content, category, source, source_url, tags, published_at,
+                    relevance_score, quality_score, impact_direction, impact_intensity,
+                    impact_targets, event_type, score_detail, content_hash
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 data['title'], data.get('excerpt'), data.get('content'),
                 data.get('category'), data.get('source'), data.get('source_url'),
-                data.get('tags'), data.get('published_at')
+                data.get('tags'), data.get('published_at'),
+                data.get('relevance_score', 0), data.get('quality_score', 0),
+                data.get('impact_direction'), data.get('impact_intensity'),
+                data.get('impact_targets'), data.get('event_type'),
+                data.get('score_detail'), data.get('content_hash'),
             ))
             conn.commit()
             return cursor.lastrowid
@@ -277,12 +407,20 @@ def insert_news_batch(news_list: List[Dict]):
         for data in news_list:
             try:
                 cursor.execute("""
-                    INSERT INTO news (title, excerpt, content, category, source, source_url, tags, published_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO news (
+                        title, excerpt, content, category, source, source_url, tags, published_at,
+                        relevance_score, quality_score, impact_direction, impact_intensity,
+                        impact_targets, event_type, score_detail, content_hash
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     data['title'], data.get('excerpt'), data.get('content'),
                     data.get('category'), data.get('source'), data.get('source_url'),
-                    data.get('tags'), data.get('published_at')
+                    data.get('tags'), data.get('published_at'),
+                    data.get('relevance_score', 0), data.get('quality_score', 0),
+                    data.get('impact_direction'), data.get('impact_intensity'),
+                    data.get('impact_targets'), data.get('event_type'),
+                    data.get('score_detail'), data.get('content_hash'),
                 ))
                 inserted += 1
             except sqlite3.IntegrityError:
@@ -310,6 +448,82 @@ def get_news(limit: int = 50, category: str = None) -> List[Dict]:
             """, (limit,))
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+
+# ═══════════════════════════════════════════════════════════════
+# URL 队列操作
+# ═══════════════════════════════════════════════════════════════
+
+def enqueue_news_urls(
+    urls: List[str],
+    platform: str = "wechat",
+    source_name: str = None,
+    priority: int = 0,
+    task_type: str = "article",
+) -> Dict:
+    """批量加入外部文章 URL 队列。"""
+    inserted = 0
+    skipped = 0
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        for url in urls:
+            clean_url = (url or "").strip()
+            if not clean_url:
+                continue
+            cursor.execute("""
+                INSERT OR IGNORE INTO news_url_queue
+                (url, platform, source_name, task_type, status, priority, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)
+            """, (
+                clean_url,
+                platform,
+                source_name,
+                task_type,
+                priority,
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ))
+            if cursor.rowcount:
+                inserted += 1
+            else:
+                skipped += 1
+        conn.commit()
+    return {"inserted": inserted, "skipped": skipped}
+
+
+def get_news_url_queue(status: str = None, limit: int = 50) -> List[Dict]:
+    """获取 URL 队列。"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        if status:
+            cursor.execute("""
+                SELECT * FROM news_url_queue
+                WHERE status = ?
+                ORDER BY CASE WHEN task_type = 'article' THEN 0 ELSE 1 END,
+                         priority DESC,
+                         created_at ASC
+                LIMIT ?
+            """, (status, limit))
+        else:
+            cursor.execute("""
+                SELECT * FROM news_url_queue
+                ORDER BY created_at DESC
+                LIMIT ?
+            """, (limit,))
+        return [dict(row) for row in cursor.fetchall()]
+
+
+def update_news_url_queue_item(queue_id: int, **fields):
+    """更新 URL 队列条目。"""
+    if not fields:
+        return
+    fields["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    columns = ", ".join(f"{key} = ?" for key in fields)
+    values = list(fields.values()) + [queue_id]
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"UPDATE news_url_queue SET {columns} WHERE id = ?", values)
+        conn.commit()
 
 
 # ═══════════════════════════════════════════════════════════════
