@@ -1,0 +1,105 @@
+# DownInfoCollector 配置文件
+
+# 项目基本信息
+project:
+  name: "down-info-collector"
+  version: "0.1.0"
+
+# 数据库配置
+database:
+  type: "sqlite"
+  path: "data/collector.db"
+
+# 调度配置
+scheduler:
+  enabled: true
+  # 行业网站爬取频率
+  industry_interval_hours: 2
+  # 微博热搜爬取频率
+  weibo_hot_interval_minutes: 30
+  # 微博关键词爬取频率
+  weibo_keyword_interval_minutes: 60
+
+# 行业关键词库
+keywords:
+  primary:
+    - "羽绒"
+    - "鹅绒"
+    - "鸭绒"
+    - "down"
+    - "feather"
+    - "羽绒服"
+    - "羽绒被"
+    - "down jacket"
+    - "duvet"
+    - "羽毛"
+    - "水禽"
+    - "家禽"
+    - "绒子"
+    - "蓬松度"
+  secondary:
+    - "保暖"
+    - "轻量化"
+    - "含绒量"
+    - "白鹅绒"
+    - "白鸭绒"
+    - "灰鹅绒"
+    - "纺织"
+    - "服装"
+    - "家纺"
+    - "填充"
+  market:
+    - "价格"
+    - "行情"
+    - "走势"
+    - "采购"
+    - "供应链"
+    - "出口"
+    - "进口"
+    - "产量"
+    - "销量"
+  brands:
+    - "波司登"
+    - "鸭鸭"
+    - "雪中飞"
+    - "千仞岗"
+    - "艾莱依"
+    - "柳桥"
+    - "华英"
+    - "古麒"
+
+# 过滤词（排除这些词的内容）
+filter_words:
+  - "震惊"
+  - "必看"
+  - "热搜"
+  - "网红"
+  - "直播带货"
+  - "八卦"
+  - "绯闻"
+  - "恋情"
+  - "分手"
+  - "结婚"
+
+# 反封禁策略
+anti_ban:
+  # 请求频率控制
+  rate_limit:
+    default:
+      requests_per_minute: 10
+      min_interval_seconds: 5
+    weibo:
+      requests_per_minute: 8
+      min_interval_seconds: 6
+
+  # 代理配置（可选）
+  proxy:
+    enabled: false
+    pool: []
+    rotation_strategy: "round_robin"
+
+# 日志配置
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "logs/collector.log"

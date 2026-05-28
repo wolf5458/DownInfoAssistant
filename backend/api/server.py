@@ -34,6 +34,22 @@ from database import (
     get_knowledge as db_get_knowledge,
 )
 
+# 导入 DownInfoCollector 数据库模块
+try:
+    from collector_db import (
+        get_articles as get_collector_articles,
+        get_article_by_id,
+        search_articles as search_collector_articles,
+        get_collector_stats,
+        count_articles,
+        is_collector_db_available,
+        DEFAULT_MIN_RELEVANCE,
+    )
+    COLLECTOR_DB_AVAILABLE = True
+except ImportError:
+    COLLECTOR_DB_AVAILABLE = False
+    print("[警告] collector_db 模块未找到，将使用本地数据库")
+
 app = FastAPI(
     title="羽绒行情 API",
     description="羽绒行业全能信息助手 API - 价格行情、行业新闻、采购建议",
@@ -229,8 +245,8 @@ def _select_preferred_price_record(records: List[dict]) -> Optional[dict]:
     return max(records, key=score)
 
 
-def load_price_data_from_db(date_str: str) -> Optional[dict]:
-    """从 SQLite 数据库加载价格数据（替代 JSON 文件）"""
+def load_price_data(date_str: str) -> Optional[dict]:
+    """从 SQLite 数据库加载指定日期的价格数据"""
     try:
         from database import get_prices_by_date
         prices = get_prices_by_date(date_str)
@@ -288,12 +304,12 @@ def load_price_data_from_db(date_str: str) -> Optional[dict]:
 
 def load_unified_data(date_str: str) -> Optional[dict]:
     """加载指定日期的统一格式数据（从 SQLite）"""
-    return load_price_data_from_db(date_str)
+    return load_price_data(date_str)
 
 
 def load_simple_data(date_str: str) -> Optional[dict]:
     """加载简化格式数据（从 SQLite）"""
-    return load_price_data_from_db(date_str)
+    return load_price_data(date_str)
 
 
 def get_latest_price_date() -> Optional[str]:
@@ -563,7 +579,7 @@ async def root():
     """API 根路径"""
     return {
         "name": "羽绒行情 API",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "endpoints": [
             "/api/prices/latest",
             "/api/prices/{date}",
@@ -571,6 +587,9 @@ async def root():
             "/api/prices/trend",
             "/api/prices/compare",
             "/api/news",
+            "/api/news/{news_id}",
+            "/api/collector/stats",
+            "/api/collector/platforms",
             "/api/advice",
             "/api/knowledge"
         ]
@@ -776,9 +795,66 @@ async def get_news(
     source: Optional[str] = Query(default=None, description="新闻来源"),
     maxAgeHours: Optional[int] = Query(default=None, ge=1, le=8760, description="只返回最近 N 小时内新闻"),
     minQuality: Optional[float] = Query(default=None, ge=0, le=100, description="最低质量分"),
-    minRelevance: Optional[float] = Query(default=None, ge=0, le=100, description="最低相关性分")
+    minRelevance: Optional[float] = Query(default=None, ge=0, le=100, description="最低相关性分"),
+    search: Optional[str] = Query(default=None, description="搜索关键词"),
+    days: Optional[int] = Query(default=None, ge=1, le=30, description="兼容 Collector 查询的最近 N 天"),
+    useCollector: bool = Query(default=False, description="显式读取 DownInfoCollector 数据库")
 ):
-    """获取新闻列表（从 SQLite 数据库）"""
+    """获取新闻列表。
+
+    默认读取本项目生产新闻库，保证前台展示使用已入库、已评分、可追踪的内容。
+    只有显式 useCollector=true 或搜索时，才读取 DownInfoCollector 作为补充查询。
+    """
+    if (useCollector or search) and COLLECTOR_DB_AVAILABLE and is_collector_db_available():
+        collector_min_relevance = (minRelevance / 100) if minRelevance and minRelevance > 1 else (minRelevance or DEFAULT_MIN_RELEVANCE)
+        if search:
+            collector_items = search_collector_articles(
+                query=search,
+                limit=limit,
+                min_relevance=collector_min_relevance,
+            )
+        else:
+            collector_items = get_collector_articles(
+                limit=limit,
+                offset=offset,
+                platform=source,
+                min_relevance=collector_min_relevance,
+                category=category,
+                exclude_price=True,
+                recency_days=days or 7,
+            )
+
+        items = []
+        seen_titles = set()
+        for item in collector_items:
+            title = item.get("title", "")
+            if title in seen_titles:
+                continue
+            seen_titles.add(title)
+            tags = _loads_json_list(item.get("tags", []))
+            items.append({
+                "id": str(item.get("id", "")),
+                "title": title,
+                "summary": item.get("summary", ""),
+                "excerpt": item.get("summary", ""),
+                "source": item.get("source", ""),
+                "url": item.get("url", ""),
+                "sourceUrl": item.get("url", ""),
+                "publishedAt": item.get("publishedAt", ""),
+                "category": item.get("category", ""),
+                "tags": tags,
+                "relevanceScore": item.get("relevanceScore", 0.0),
+                "platform": item.get("platform", ""),
+                "authorName": item.get("authorName", ""),
+                "contentType": item.get("contentType", ""),
+                "images": item.get("images", []),
+                "videos": item.get("videos", []),
+            })
+        return {"total": len(items), "items": items, "source": "downinfo_collector"}
+
+    if days and not maxAgeHours:
+        maxAgeHours = days * 24
+
     result = _query_news(
         limit=limit,
         offset=offset,
@@ -877,37 +953,106 @@ async def get_information_health(hours: int = Query(default=48, ge=1, le=168)):
 
 
 @app.get("/api/news/{news_id}")
-async def get_news_detail(news_id: int):
-    """获取单条新闻详情"""
-    from database import get_connection as db_get_conn
+async def get_news_detail(news_id: str):
+    """获取单条新闻详情。默认优先读取本项目生产新闻库。"""
+    try:
+        news_id_int = int(news_id)
+    except ValueError:
+        news_id_int = None
 
-    with db_get_conn() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM news WHERE id = ?", (news_id,))
-        row = cursor.fetchone()
+    if news_id_int is not None:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM news WHERE id = ?", (news_id_int,))
+            row = cursor.fetchone()
 
-    if not row:
-        raise HTTPException(status_code=404, detail="新闻不存在")
+        if row:
+            item = dict(row)
+            tags = _loads_json_list(item.get("tags", "[]"))
+            return {
+                "id": str(item.get("id", "")),
+                "title": item.get("title", ""),
+                "content": item.get("content") or "",
+                "summary": item.get("excerpt", ""),
+                "excerpt": item.get("excerpt", ""),
+                "category": item.get("category", ""),
+                "source": item.get("source", ""),
+                "sourceUrl": item.get("source_url", ""),
+                "publishedAt": item.get("published_at", ""),
+                "tags": tags,
+                "qualityScore": item.get("quality_score", 0),
+                "relevanceScore": item.get("relevance_score", 0),
+            }
 
-    item = dict(row)
-    tags = item.get("tags", "[]")
-    if isinstance(tags, str):
-        try:
-            tags = json.loads(tags)
-        except:
-            tags = []
+    if COLLECTOR_DB_AVAILABLE and is_collector_db_available():
+        article = get_article_by_id(news_id)
+        if article:
+            tags = _loads_json_list(article.get("tags", []))
+            return {
+                "id": str(article.get("id", "")),
+                "title": article.get("title", ""),
+                "content": article.get("content", ""),
+                "summary": article.get("summary", ""),
+                "category": article.get("category", ""),
+                "source": article.get("source", ""),
+                "sourceUrl": article.get("url", ""),
+                "publishedAt": article.get("publishedAt", ""),
+                "tags": tags,
+                "relevanceScore": article.get("relevanceScore", 0.0),
+                "platform": article.get("platform", ""),
+                "authorName": article.get("authorName", ""),
+                "images": article.get("images", []),
+                "videos": article.get("videos", []),
+            }
 
-    return {
-        "id": str(item.get("id", "")),
-        "title": item.get("title", ""),
-        "content": item.get("content") or "",
-        "excerpt": item.get("excerpt", ""),
-        "category": item.get("category", ""),
-        "source": item.get("source", ""),
-        "sourceUrl": item.get("source_url", ""),
-        "publishedAt": item.get("published_at", ""),
-        "tags": tags,
+    raise HTTPException(status_code=404, detail="新闻不存在")
+
+
+@app.get("/api/collector/stats")
+async def get_collector_stats_endpoint():
+    """获取 DownInfoCollector 数据库统计信息"""
+    if not COLLECTOR_DB_AVAILABLE:
+        return {
+            "available": False,
+            "error": "collector_db 模块未安装"
+        }
+
+    stats = get_collector_stats()
+    return stats
+
+
+@app.get("/api/collector/platforms")
+async def get_collector_platforms():
+    """获取 DownInfoCollector 平台列表"""
+    if not COLLECTOR_DB_AVAILABLE or not is_collector_db_available():
+        return {"platforms": []}
+
+    stats = get_collector_stats()
+    by_platform = stats.get("by_platform", {})
+
+    platforms = []
+    platform_names = {
+        "weibo": "微博",
+        "zhihu": "知乎",
+        "toutiao": "今日头条",
+        "bilibili": "B站",
+        "douyin": "抖音",
+        "industry_site": "行业网站",
+        "rss": "RSS订阅",
+        "hotlist": "热榜",
     }
+
+    for platform_id, count in by_platform.items():
+        platforms.append({
+            "id": platform_id,
+            "name": platform_names.get(platform_id, platform_id),
+            "count": count,
+        })
+
+    # 按数量排序
+    platforms.sort(key=lambda x: x["count"], reverse=True)
+
+    return {"platforms": platforms}
 
 
 @app.get("/api/advice")
@@ -1012,13 +1157,32 @@ async def get_knowledge(
 @app.get("/api/health")
 async def health_check():
     """健康检查"""
-    return {
+    result = {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "data_dir": str(DATA_DIR),
         "latest_price_date": get_latest_price_date(),
-        "total_dates": len(get_all_price_dates())
+        "total_dates": len(get_all_price_dates()),
+        "collector_db": {
+            "available": False,
+            "total_articles": 0,
+        }
     }
+
+    # 添加 collector DB 状态
+    if COLLECTOR_DB_AVAILABLE:
+        try:
+            stats = get_collector_stats()
+            result["collector_db"] = {
+                "available": stats.get("available", False),
+                "total_articles": stats.get("total_articles", 0),
+                "high_relevance_count": stats.get("high_relevance_count", 0),
+                "avg_relevance": stats.get("avg_relevance", 0),
+            }
+        except Exception as e:
+            result["collector_db"]["error"] = str(e)
+
+    return result
 
 
 # ============== 信息源管理 API ==============
@@ -1089,8 +1253,6 @@ async def seed_curated_sources():
 async def approve_source(source_id: int):
     """批准信息源（启用）"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -1114,8 +1276,6 @@ async def approve_source(source_id: int):
 async def reject_source(source_id: int):
     """拒绝信息源（禁用）"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -1139,8 +1299,6 @@ async def reject_source(source_id: int):
 async def delete_source(source_id: int):
     """删除信息源"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM news_sources WHERE id = ?", (source_id,))

@@ -59,3 +59,15 @@ data/
 
 # Playwright
 .playwright-mcp/
+
+# External tools (third-party repos, not part of this project)
+MediaCrawler/
+NewsCrawler/
+TrendRadar/
+horizon-collector/
+
+# Dev/test scripts
+DownInfoCollector/scripts/api_server.py
+DownInfoCollector/scripts/e2e_test.py
+DownInfoCollector/scripts/source_evolve.py
+DownInfoCollector/scripts/test_framework.py

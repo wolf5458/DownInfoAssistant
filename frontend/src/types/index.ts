@@ -59,7 +59,7 @@ export interface PriceTrendPoint {
 // ═══════════════════════════════════════════════════
 
 /** 新闻类别 */
-export type NewsCategory = '行业动态' | '市场分析' | '科技前沿' | '政策法规' | '上下游动态';
+export type NewsCategory = '行业动态' | '市场分析' | '科技前沿' | '政策法规' | '上下游动态' | '品牌资讯';
 
 /** 新闻条目 */
 export interface NewsItem {

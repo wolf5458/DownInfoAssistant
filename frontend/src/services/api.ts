@@ -272,6 +272,15 @@ export const marketApi = {
 // 新闻 API
 // ═══════════════════════════════════════════════════
 
+// 后端分类 → 前端中文分类映射
+const CATEGORY_MAP: Record<string, string> = {
+  policy: '政策法规',
+  brand: '品牌资讯',
+  market: '市场分析',
+  tech: '科技前沿',
+  industry: '行业动态',
+};
+
 export const newsApi = {
   /** 获取新闻列表 */
   async getList(params?: {
@@ -282,6 +291,9 @@ export const newsApi = {
     maxAgeHours?: number;
     minQuality?: number;
     minRelevance?: number;
+    days?: number;
+    search?: string;
+    useCollector?: boolean;
   }): Promise<{ total: number; items: NewsItem[] }> {
     const searchParams = new URLSearchParams();
     if (params?.category) searchParams.set('category', params.category);
@@ -291,10 +303,32 @@ export const newsApi = {
     if (params?.maxAgeHours) searchParams.set('maxAgeHours', String(params.maxAgeHours));
     if (params?.minQuality !== undefined) searchParams.set('minQuality', String(params.minQuality));
     if (params?.minRelevance !== undefined) searchParams.set('minRelevance', String(params.minRelevance));
+    if (params?.days) searchParams.set('days', String(params.days));
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.useCollector) searchParams.set('useCollector', 'true');
 
     const res = await fetch(`${API_BASE}/api/news?${searchParams}`);
     if (!res.ok) return { total: 0, items: [] };
-    return await res.json();
+    const data = await res.json();
+
+    // 映射后端字段到前端 NewsItem 格式
+    const items: NewsItem[] = (data.items ?? []).map((item: Record<string, unknown>) => {
+      const rawCategory = String(item.category ?? '');
+      return {
+        id: String(item.id ?? ''),
+        title: String(item.title ?? ''),
+        excerpt: String(item.summary ?? item.excerpt ?? ''),
+        content: item.content as string | undefined,
+        category: CATEGORY_MAP[rawCategory] ?? (rawCategory || '行业动态'),
+        source: String(item.source ?? ''),
+        sourceUrl: String(item.url ?? item.sourceUrl ?? ''),
+        publishedAt: String(item.publishedAt ?? ''),
+        tags: Array.isArray(item.tags) ? item.tags as string[] : [],
+        relevanceScore: typeof item.relevanceScore === 'number' ? item.relevanceScore : undefined,
+      };
+    });
+
+    return { total: data.total ?? items.length, items };
   },
 };
 
@@ -348,184 +382,5 @@ export const healthApi = {
     const res = await fetch(`${API_BASE}/api/health`);
     if (!res.ok) throw new Error('API 健康检查失败');
     return await res.json();
-  },
-};
-
-// ═══════════════════════════════════════════════════
-// 本地数据加载 (开发模式，无后端时使用)
-// ═══════════════════════════════════════════════════
-
-/** 直接从统一格式 JSON 文件加载数据 (开发用) */
-export const localDataApi = {
-  async loadPriceData(date: string): Promise<{
-    date: string;
-    sources: string[];
-    quality: QualityMetrics;
-    entries: Record<string, UnifiedPriceEntry>;
-  } | null> {
-    try {
-      // 优先加载 simple 格式
-      const res = await fetch(`/data/${date}_simple.json`);
-      if (res.ok) {
-        const raw = await res.json();
-        return {
-          date: raw.date,
-          sources: raw.sources || [],
-          quality: raw.quality || {},
-          entries: raw.entries || {},
-        };
-      }
-      // 回退到完整格式
-      const res2 = await fetch(`/data/${date}.json`);
-      if (res2.ok) {
-        const raw = await res2.json();
-        return {
-          date: raw.date,
-          sources: raw.sources || [],
-          quality: raw.quality || {},
-          entries: raw.entries || {},
-        };
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  },
-
-  /** 获取最新日期的价格数据 */
-  async loadLatestPriceData(): Promise<{
-    date: string;
-    sources: string[];
-    quality: QualityMetrics;
-    entries: Record<string, UnifiedPriceEntry>;
-  } | null> {
-    // 按日期降序排列，优先加载最新数据
-    const knownDates = [
-      '2026-05-24', '2026-05-23', '2026-05-22', '2026-05-21', '2026-05-20',
-      '2026-05-19', '2026-05-18', '2026-05-17', '2026-05-16', '2026-05-15',
-      '2026-05-12', '2026-05-10', '2026-05-08', '2026-05-05', '2026-04-28',
-      '2026-04-25', '2026-04-20', '2026-03-23', '2026-03-20', '2026-03-13',
-      '2026-03-12', '2026-03-11', '2026-03-10', '2026-03-09', '2026-03-06',
-      '2026-03-05', '2026-03-04', '2026-03-03', '2026-03-02', '2026-02-11',
-      '2026-02-10', '2026-02-09', '2026-02-06', '2026-02-05', '2026-02-04',
-      '2026-02-03'
-    ];
-
-    for (const dateStr of knownDates) {
-      const data = await this.loadPriceData(dateStr);
-      if (data && Object.keys(data.entries).length > 0) {
-        return data;
-      }
-    }
-
-    return null;
-  },
-
-  /** 获取价格快照（从本地数据） */
-  async loadSnapshot(): Promise<PriceSnapshotEntry[]> {
-    const data = await this.loadLatestPriceData();
-    if (!data) return [];
-
-    const displaySkus = [
-      'FB-WG-95', 'FB-WG-90', 'FB-WG-80',
-      'FB-WD-95', 'FB-WD-90', 'FB-WD-80', 'FB-WD-70',
-      'FB-GD-90', 'FB-GD-80',
-      'FB-GG-90', 'FB-GG-80',
-    ];
-
-    return displaySkus
-      .filter(sku => data.entries[sku])
-      .map(sku => {
-        const entry = data.entries[sku];
-        // 优先使用我们的报价，回退到 unitPrice
-        const price = entry.ourPrice || entry.unitPrice;
-        const change = entry.sevenDayFluctuation || 0;
-        return {
-          sku,
-          standard: entry.standard,
-          standardName: STANDARD_NAMES[entry.standard] || '',
-          featherType: entry.featherType,
-          featherTypeName: FEATHER_TYPE_NAMES[entry.featherType] || '',
-          specification: entry.specification,
-          price: entry.price,
-          unitPrice: price,  // 使用我们的报价
-          change,
-          trend: change > 0 ? 'up' as const : change < 0 ? 'down' as const : 'stable' as const,
-          source: entry.source,
-          date: data.date,
-        };
-      });
-  },
-
-  /** 获取价格趋势（从本地多个日期数据） */
-  async loadTrend(
-    standard: string,
-    featherType: string,
-    specification: number,
-    days: number = 30
-  ): Promise<PriceTrendPoint[]> {
-    // 按日期降序排列（最新的在前）
-    // 注意：2026-05-22 有三源数据，优先使用
-    const knownDates = [
-      '2026-05-22', '2026-05-23', '2026-05-21', '2026-05-20', '2026-05-19',
-      '2026-05-18', '2026-05-17', '2026-05-16', '2026-05-15', '2026-05-12',
-      '2026-05-10', '2026-05-08', '2026-05-05', '2026-04-28', '2026-04-25',
-      '2026-04-20', '2026-03-23', '2026-03-20', '2026-03-13', '2026-03-12',
-      '2026-03-11', '2026-03-10', '2026-03-09', '2026-03-06', '2026-03-05',
-      '2026-03-04', '2026-03-03', '2026-03-02', '2026-02-11', '2026-02-10',
-      '2026-02-09', '2026-02-06', '2026-02-05', '2026-02-04', '2026-02-03'
-    ];
-
-    const sku = generateSku(standard, featherType, specification);
-    const trendData: PriceTrendPoint[] = [];
-
-    for (const dateStr of knownDates.slice(0, days)) {
-      const data = await this.loadPriceData(dateStr);
-      if (data && data.entries[sku]) {
-        const entry = data.entries[sku];
-        // 优先使用我们的报价
-        const price = entry.ourPrice || entry.unitPrice;
-        trendData.push({
-          date: dateStr,
-          price: entry.price,
-          unitPrice: price,
-          change: entry.sevenDayFluctuation || 0,
-        });
-      }
-    }
-
-    return trendData; // Already in chronological order (newest first)
-  },
-
-  /** 加载新闻数据 */
-  async loadNews(category?: string): Promise<{ total: number; items: NewsItem[] }> {
-    try {
-      const res = await fetch('/data/news.json');
-      if (!res.ok) return { total: 0, items: [] };
-      const data = await res.json();
-      let items = data.items || [];
-      if (category) {
-        items = items.filter((n: NewsItem) => n.category === category);
-      }
-      return { total: items.length, items };
-    } catch {
-      return { total: 0, items: [] };
-    }
-  },
-
-  /** 加载知识数据 */
-  async loadKnowledge(category?: string): Promise<KnowledgeItem[]> {
-    try {
-      const res = await fetch('/data/knowledge.json');
-      if (!res.ok) return [];
-      const data = await res.json();
-      let items = data.items || [];
-      if (category) {
-        items = items.filter((k: KnowledgeItem) => k.category === category);
-      }
-      return items;
-    } catch {
-      return [];
-    }
   },
 };
