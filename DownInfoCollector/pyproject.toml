@@ -1,0 +1,52 @@
+[project]
+name = "down-info-collector"
+version = "0.1.0"
+description = "羽绒行业信息采集器 - 整合多平台数据源"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+    {name = "MyProject Team"}
+]
+
+dependencies = [
+    "pydantic>=2.0.0",
+    "httpx>=0.24.0",
+    "aiofiles>=23.0.0",
+    "apscheduler>=3.10.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "tenacity>=8.0.0",
+    "hashlib-ext>=0.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+    "black>=23.0.0",
+    "ruff>=0.0.280",
+]
+mcp = [
+    "fastmcp>=0.1.0",
+]
+
+[project.scripts]
+collector = "src.api.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.black]
+line-length = 120
+target-version = ["py39"]

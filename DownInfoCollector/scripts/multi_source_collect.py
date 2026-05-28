@@ -27,6 +27,13 @@ from src.adapters.weibo_keyword_adapter import WeiboKeywordAdapter, DOWN_INDUSTR
 from src.adapters.sogou_wechat_adapter import SogouWeChatAdapter, DOWN_WECHAT_ACCOUNTS, DOWN_WECHAT_KEYWORDS
 from src.adapters.texleader_adapter import TexleaderAdapter
 from src.adapters.tnc_adapter import TncAdapter
+from src.adapters.cnga_adapter import CngaAdapter
+from src.adapters.ccfa_adapter import CcfaAdapter
+from src.adapters.cntac_adapter import CntacAdapter
+from src.adapters.ctei_adapter import CteiAdapter
+from src.adapters.ccct_adapter import CcctAdapter
+from src.adapters.sinotex_adapter import SinotexAdapter
+from src.adapters.texnet_adapter import TexnetAdapter
 
 
 # 行业关键词库
@@ -131,6 +138,55 @@ class MultiSourceCollector:
         articles = await self._collect_tnc_news()
         all_articles.extend(articles)
         self._update_stats('tnc_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 9. 中国服装协会（cnga.org.cn）
+        print('\n[9] 中国服装协会行业新闻...')
+        articles = await self._collect_cnga_news()
+        all_articles.extend(articles)
+        self._update_stats('cnga_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 10. 中国化学纤维工业协会（ccfa.com.cn）
+        print('\n[10] 中国化纤协会行业新闻...')
+        articles = await self._collect_ccfa_news()
+        all_articles.extend(articles)
+        self._update_stats('ccfa_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 11. 中国纺织工业联合会（cntac.org.cn）
+        print('\n[11] 中国纺联行业资讯...')
+        articles = await self._collect_cntac_news()
+        all_articles.extend(articles)
+        self._update_stats('cntac_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 12. 中国纺织报（ctei.cn）
+        print('\n[12] 中国纺织报行业新闻...')
+        articles = await self._collect_ctei_news()
+        all_articles.extend(articles)
+        self._update_stats('ctei_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 13. 中国纺织品进出口商会（ccct.org.cn）
+        print('\n[13] 中国纺织品进出口商会资讯...')
+        articles = await self._collect_ccct_news()
+        all_articles.extend(articles)
+        self._update_stats('ccct_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 14. 锦桥纺织网（sinotex.cn）
+        print('\n[14] 锦桥纺织网行业新闻...')
+        articles = await self._collect_sinotex_news()
+        all_articles.extend(articles)
+        self._update_stats('sinotex_news', len(articles))
+        print(f'    ✓ {len(articles)} 条')
+
+        # 15. 中国纺织网信息中心（info.texnet.com.cn）
+        print('\n[15] 中国纺织网行业新闻...')
+        articles = await self._collect_texnet_news()
+        all_articles.extend(articles)
+        self._update_stats('texnet_news', len(articles))
         print(f'    ✓ {len(articles)} 条')
 
         self.stats['total'] = len(all_articles)
@@ -323,6 +379,76 @@ class MultiSourceCollector:
                 channels=['/info/c-043001.html', '/info/c-034006.html'],
                 limit_per_channel=8,
             )
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_cnga_news(self) -> List[Article]:
+        """中国服装协会新闻 - 行业观察、外贸出口、产业研究、政策解读"""
+        try:
+            adapter = CngaAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_ccfa_news(self) -> List[Article]:
+        """中国化纤协会新闻 - 行业要闻、政策法规、行业研究"""
+        try:
+            adapter = CcfaAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_cntac_news(self) -> List[Article]:
+        """中国纺联行业资讯 - 行业发展、数据分析、政策法规、国际动态"""
+        try:
+            adapter = CntacAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_ctei_news(self) -> List[Article]:
+        """中国纺织报新闻 - 国内资讯、进出口、政策法规、企业新闻"""
+        try:
+            adapter = CteiAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_ccct_news(self) -> List[Article]:
+        """中国纺织品进出口商会 - 商会动态、统计分析"""
+        try:
+            adapter = CcctAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=10)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_sinotex_news(self) -> List[Article]:
+        """锦桥纺织网 - 纺织动态、外贸信息、行业分析、政策法规"""
+        try:
+            adapter = SinotexAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
+            return articles
+        except Exception as e:
+            print(f'    错误: {e}')
+            return []
+
+    async def _collect_texnet_news(self) -> List[Article]:
+        """中国纺织网信息中心 - 行业新闻、国际资讯、政策法规、企业动态"""
+        try:
+            adapter = TexnetAdapter()
+            articles = await adapter.fetch_all(limit_per_channel=8)
             return articles
         except Exception as e:
             print(f'    错误: {e}')

@@ -128,7 +128,7 @@ export function NewsDetailPage() {
         )}
 
         {/* 原文链接 */}
-        {news.sourceUrl && news.sourceUrl !== '#' && !news.sourceUrl.startsWith('#') && (
+        {news.sourceUrl && news.sourceUrl !== '#' && !news.sourceUrl.startsWith('#') && !news.sourceUrl.includes('sogou.com') && (
           <div className="mt-6 pt-6 border-t border-border">
             <a
               href={news.sourceUrl}

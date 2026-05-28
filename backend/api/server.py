@@ -8,7 +8,6 @@ from typing import Optional, List, Dict
 from datetime import datetime, timedelta
 import json
 import os
-import hashlib
 import secrets
 from pathlib import Path
 import sys
@@ -27,6 +26,7 @@ from database import (
     get_available_dates as db_get_dates,
     get_news as db_get_news,
     get_knowledge as db_get_knowledge,
+    get_connection,
 )
 
 # 导入 DownInfoCollector 数据库模块
@@ -179,8 +179,8 @@ STANDARD_NAMES = {
 
 # ============== 辅助函数 ==============
 
-def load_price_data_from_db(date_str: str) -> Optional[dict]:
-    """从 SQLite 数据库加载价格数据（替代 JSON 文件）"""
+def load_price_data(date_str: str) -> Optional[dict]:
+    """从 SQLite 数据库加载指定日期的价格数据"""
     try:
         from database import get_prices_by_date
         prices = get_prices_by_date(date_str)
@@ -216,12 +216,12 @@ def load_price_data_from_db(date_str: str) -> Optional[dict]:
 
 def load_unified_data(date_str: str) -> Optional[dict]:
     """加载指定日期的统一格式数据（从 SQLite）"""
-    return load_price_data_from_db(date_str)
+    return load_price_data(date_str)
 
 
 def load_simple_data(date_str: str) -> Optional[dict]:
     """加载简化格式数据（从 SQLite）"""
-    return load_price_data_from_db(date_str)
+    return load_price_data(date_str)
 
 
 def get_latest_price_date() -> Optional[str]:
@@ -578,9 +578,7 @@ async def get_news_detail(news_id: str):
     except ValueError:
         raise HTTPException(status_code=404, detail="新闻不存在")
 
-    from database import get_connection as db_get_conn
-
-    with db_get_conn() as conn:
+    with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM news WHERE id = ?", (news_id_int,))
         row = cursor.fetchone()
@@ -841,8 +839,6 @@ async def discover_sources(max_per_seed: int = Query(default=5, ge=1, le=20)):
 async def approve_source(source_id: int):
     """批准信息源（启用）"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -866,8 +862,6 @@ async def approve_source(source_id: int):
 async def reject_source(source_id: int):
     """拒绝信息源（禁用）"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -891,8 +885,6 @@ async def reject_source(source_id: int):
 async def delete_source(source_id: int):
     """删除信息源"""
     try:
-        from database import get_connection
-
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM news_sources WHERE id = ?", (source_id,))

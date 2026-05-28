@@ -17,11 +17,11 @@ from ..storage.models import Article, CrawlingTask, Platform, ContentType
 BASE_URL = "https://www.texleader.com.cn"
 
 # 栏目配置：channel_id -> 栏目名
+# channel-62 已停更（最后更新 2025-04），已移除
 CHANNELS = {
-    "channel-62": "热点/焦点",
     "channel-63": "行业新闻",
-    "channel-67": "市场评述",
     "channel-66": "海外传真",
+    "channel-67": "市场评述",
 }
 
 # 羽绒/纺织行业相关关键词（用于标题过滤）
