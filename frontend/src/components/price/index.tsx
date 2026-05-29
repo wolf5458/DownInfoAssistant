@@ -9,11 +9,22 @@ const SOURCE_NAMES: Record<string, string> = {
   downmall: '唐贸羽绒城',
 };
 
+// ── 数据源简称（明细表 / 卡片标签）──
+const SOURCE_SHORT_NAMES: Record<string, string> = {
+  cn_down: '羽金',
+  cfd: '中羽',
+  downmall: '唐贸',
+  // 中文全名也兜底支持
+  '羽绒金网': '羽金',
+  '中国羽绒信息网': '中羽',
+  '唐贸羽绒城': '唐贸',
+};
+
 // ── 算法名称映射 ──
 const ALGORITHM_NAMES: Record<string, string> = {
-  three_source_avg: '三源平均',
-  two_source_avg: '双源平均',
-  single_source: '单源价格',
+  three_source_avg: '三源',
+  two_source_avg: '双源',
+  single_source: '单源',
   no_data: '无数据',
 };
 
@@ -77,10 +88,12 @@ interface OurPriceCardProps {
   }>;
 }
 
-export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, sourcePrices }: OurPriceCardProps) {
+export function OurPriceCard({ label, ourPrice, algorithm: _algorithm, sourceCount, change, sourcePrices }: OurPriceCardProps) {
   const [expanded, setExpanded] = useState(false);
   const trendClass = change > 0 ? 'text-up' : change < 0 ? 'text-down' : 'text-text-muted';
-  const algorithmLabel = ALGORITHM_NAMES[algorithm] || algorithm;
+
+  // 拆分 label: "白鸭绒 90%" -> name="白鸭绒" spec="90%"
+  const [labelName, labelSpec = ''] = label.split(' ');
 
   return (
     <div
@@ -90,13 +103,17 @@ export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, 
       )}
       onClick={() => setExpanded(!expanded)}
     >
-      {/* 标签 */}
-      <div className="text-xs text-text-muted font-medium mb-1.5 flex items-center gap-1">
+      {/* 标签：品类 + 绒子含量 */}
+      <div className="text-xs font-medium mb-1.5 flex items-center gap-1.5">
         <svg className="w-3.5 h-3.5 flex-shrink-0 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span className="truncate">{label}</span>
-        <span className="ml-auto text-[10px] text-primary font-semibold bg-primary/10 px-1.5 py-0.5 rounded">{algorithmLabel}</span>
+        <span className="text-text-muted truncate">{labelName}</span>
+        {labelSpec && (
+          <span className="ml-auto text-[11px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+            绒子 {labelSpec}
+          </span>
+        )}
       </div>
 
       {/* 我们的报价 */}
@@ -133,7 +150,7 @@ export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, 
           {Object.entries(sourcePrices).map(([src, data]) => (
             <div key={src} className="flex items-center justify-between text-xs">
               <span className="text-text-muted">
-                {SOURCE_NAMES[src] || src}
+                {SOURCE_SHORT_NAMES[src] || SOURCE_NAMES[src] || src}
                 {data.isFallback && <span className="ml-1 text-accent">回补</span>}
                 {data.isOutlier && <span className="ml-1 text-down">异常</span>}
               </span>
@@ -188,7 +205,17 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
     return Array.from(set);
   }, [entries]);
 
+  // 是否包含原料绒/原料毛 — 决定是否展示"原料/成品"快捷切换
+  const hasRawCategories = useMemo(
+    () => entries.some(e => e.category === '原料绒' || e.category === '原料毛'),
+    [entries]
+  );
+
+  // 快捷切换：成品绒（白鸭/灰鸭/白鹅/灰鹅）/ 原料绒 / 原料毛
+  const [quickFilter, setQuickFilter] = useState<'all' | 'finished' | 'raw_down' | 'raw_feather'>('all');
+
   const featherTypes = useMemo(() => {
+    // 去重 — 防止同名品类多次出现
     const set = new Set(entries.map(e => e.category).filter(Boolean));
     return Array.from(set);
   }, [entries]);
@@ -196,6 +223,14 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
   // 过滤数据
   const filteredEntries = useMemo(() => {
     let result = entries;
+    // 快捷切换 — 成品 / 原料绒 / 原料毛
+    if (quickFilter === 'finished') {
+      result = result.filter(e => e.category !== '原料绒' && e.category !== '原料毛');
+    } else if (quickFilter === 'raw_down') {
+      result = result.filter(e => e.category === '原料绒');
+    } else if (quickFilter === 'raw_feather') {
+      result = result.filter(e => e.category === '原料毛');
+    }
     if (selectedStandard) {
       result = result.filter(e => e.standard === selectedStandard);
     }
@@ -203,7 +238,7 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
       result = result.filter(e => e.category === selectedFeatherType);
     }
     return result;
-  }, [entries, selectedStandard, selectedFeatherType]);
+  }, [entries, selectedStandard, selectedFeatherType, quickFilter]);
 
   // 限制显示数量
   const displayEntries = showAll ? filteredEntries : filteredEntries.slice(0, maxRows);
@@ -224,6 +259,30 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
       <div className="p-5 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-3">
         <h2 className="font-heading text-lg font-bold text-text">价格明细</h2>
         <div className="flex flex-wrap gap-2 items-center">
+          {/* 快捷切换：成品绒 / 原料绒 / 原料毛 — 仅当数据中存在原料类时展示 */}
+          {hasRawCategories && (
+            <div className="flex items-center gap-1 mr-2 p-1 rounded-md bg-bg border border-border">
+              {([
+                { key: 'all', label: '全部' },
+                { key: 'finished', label: '成品绒' },
+                { key: 'raw_down', label: '原料绒' },
+                { key: 'raw_feather', label: '原料毛' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.key}
+                  onClick={() => setQuickFilter(opt.key)}
+                  className={cn(
+                    'px-2.5 py-1 text-xs font-semibold rounded transition-fast btn-press',
+                    quickFilter === opt.key
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-text-secondary hover:text-primary'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
           {/* 标准筛选 */}
           {standards.length > 1 && (
             <div className="flex items-center gap-1.5">
@@ -264,6 +323,13 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
           )}
         </div>
       </div>
+
+      {/* 原料绒说明 */}
+      {quickFilter === 'raw_down' && (
+        <div className="px-5 py-2 bg-accent/5 border-b border-border text-xs text-text-secondary">
+          <span className="text-accent font-semibold">说明：</span>原料绒数据当前仅来自唐贸羽绒城。
+        </div>
+      )}
 
       {/* 统计信息 */}
       <div className="px-5 py-2 bg-bg border-b border-border text-xs text-text-muted flex items-center gap-4">
@@ -321,7 +387,7 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
                               src === 'cfd' ? 'bg-accent/10 text-accent' :
                               'bg-border text-text-secondary'
                             )}>
-                              {SOURCE_NAMES[src]?.slice(0, 2) || src}: ¥{formatPrice(data.unitPrice)}
+                              {SOURCE_SHORT_NAMES[src] || src}: ¥{formatPrice(data.unitPrice)}
                               {data.isFallback ? ' 回补' : ''}
                               {data.isOutlier ? ' 异常' : ''}
                             </span>

@@ -990,6 +990,9 @@ async def get_news_detail(news_id: str):
                 "tags": tags,
                 "qualityScore": item.get("quality_score", 0),
                 "relevanceScore": item.get("relevance_score", 0),
+                "impactDirection": item.get("impact_direction") or "中性",
+                "impactIntensity": item.get("impact_intensity") or "弱",
+                "eventType": item.get("event_type") or item.get("category", ""),
             }
 
     if COLLECTOR_DB_AVAILABLE and is_collector_db_available():

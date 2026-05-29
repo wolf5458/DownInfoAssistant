@@ -136,6 +136,24 @@ NEGATIVE_KEYWORDS = [
     "显卡", "5090", "GPU", "游戏", "娱乐", "彩票", "足球", "楼市", "股市",
     "情侣", "同款", "必备", "好物", "爆款", "优惠", "购物", "种草",
     "让你温暖过冬", "冬季保暖必备", "选购指南",
+    # 本地生活类骚扰内容（招聘 / 租房 / 便民 / 寻物等）
+    "招聘", "求职", "兼职", "诚聘", "高薪", "急招", "司机", "保姆", "钟点工",
+    "租房", "出租", "转租", "整租", "合租", "公寓出租", "厂房出租", "门面出租",
+    "房源", "二手房", "中介", "便民", "便民信息", "送餐", "外卖代送",
+    "收购库存", "回收", "废品", "承接加工", "代加工", "搬家", "开锁",
+    "寻人", "寻物", "失物", "二手转让", "本地生活", "同城信息",
+]
+
+# 命中即直接判低质量信源的关键词（出现在 source 名称里）
+SPAM_SOURCE_KEYWORDS = [
+    "招聘", "便民", "人力", "求职", "房产", "租房", "中介", "二手",
+    "聚一起", "同城", "本地宝", "寻人", "外卖", "跑腿",
+]
+
+# 标题里出现 ≥3 个本地生活类服务词，判为服务大杂烩广告
+SERVICE_SPAM_TOKENS = [
+    "招聘", "求职", "兼职", "出租", "转租", "租房", "房源", "便民",
+    "送餐", "外卖", "收购", "回收", "加工", "搬家", "开锁", "寻人", "寻物",
 ]
 
 CFD_CATEGORY_MAP = {
@@ -365,14 +383,38 @@ def _recency_score(published_at: str) -> int:
 
 def score_article(item: Dict) -> Dict:
     text = f"{item.get('title', '')} {item.get('summary', '')} {item.get('source', '')}"
-    title_summary = f"{item.get('title', '')} {item.get('summary', '')}"
+    title = item.get("title", "")
+    title_summary = f"{title} {item.get('summary', '')}"
     source_name = item.get("source", "")
     direct_hits = [kw for kw in DIRECT_KEYWORDS if kw.lower() in text.lower()]
     core_hits = [kw for kw in CORE_DOWN_KEYWORDS if kw.lower() in title_summary.lower()]
     context_hits = [kw for kw in CONTEXT_KEYWORDS if kw.lower() in text.lower()]
     negative_hits = [kw for kw in NEGATIVE_KEYWORDS if kw in text]
     source_is_down_focused = any(word.lower() in source_name.lower() for word in DOWN_FOCUSED_SOURCES)
+    source_is_spam = any(word in source_name for word in SPAM_SOURCE_KEYWORDS)
+    service_spam_count = sum(1 for tok in SERVICE_SPAM_TOKENS if tok in title)
 
+    # 硬否决 1：本地生活/招聘/房产类信源直接淘汰，不论标题是否塞了"羽绒"诱饵
+    if source_is_spam:
+        return {
+            "relevance_score": 0,
+            "quality_score": 0,
+            "matched_keywords": [],
+            "negative_keywords": negative_hits,
+            "reject_reason": "spam_source",
+        }
+
+    # 硬否决 2：标题中本地生活服务关键词 ≥2 个，判定为服务大杂烩广告
+    if service_spam_count >= 2:
+        return {
+            "relevance_score": 0,
+            "quality_score": 0,
+            "matched_keywords": [],
+            "negative_keywords": negative_hits,
+            "reject_reason": "service_spam_title",
+        }
+
+    # 硬否决 3：与原本相同 — 通用纺织类无核心羽绒词
     if not core_hits and not source_is_down_focused:
         return {
             "relevance_score": 0,
@@ -1204,19 +1246,35 @@ def _record_source_run_stats(source_stats: Dict[str, Dict], saved: List[Dict]) -
 
 
 def deposit_knowledge_candidates(records: List[Dict]) -> int:
-    """将标准政策、检测工艺、市场常识类高相关内容自动沉淀到知识库。"""
+    """将标准政策、检测工艺、专业知识类高质量内容自动沉淀到知识库。
+
+    收紧规则（避免将日常行情/价格新闻当成"知识"）：
+      1. event_type / category 必须是 政策标准 / 专业知识
+      2. quality_score >= 70（更高门槛）
+      3. 标题命中专业知识标记（标准号 / 工艺 / 检测 / 标准 / 政策）
+      4. 标题不能命中价格行情关键词（"价格行情"、"行情"、"price of down"等）
+    """
     deposited = 0
     for record in records:
         if record.get("relevance_score", 0) < 60:
+            continue
+        if record.get("quality_score", 0) < 70:
             continue
         event_type = record.get("event_type", "")
         category = record.get("category", "")
         if event_type not in ["政策标准", "专业知识"] and category not in ["政策法规", "专业知识"]:
             continue
+
+        title = record.get("title") or ""
+        if _looks_like_price_quotation(title):
+            continue
+        if not _has_knowledge_marker(title):
+            continue
+
         if _knowledge_exists(record["title"], record.get("source_url", "")):
             continue
 
-        knowledge_category = "标准政策" if event_type == "政策标准" or category == "政策法规" else "市场常识"
+        knowledge_category = "标准政策" if event_type == "政策标准" or category == "政策法规" else "专业知识"
         insert_knowledge({
             "title": record["title"],
             "content": record.get("excerpt") or record.get("content") or record["title"],
@@ -1228,6 +1286,39 @@ def deposit_knowledge_candidates(records: List[Dict]) -> int:
         })
         deposited += 1
     return deposited
+
+
+_PRICE_QUOTATION_PATTERNS = [
+    "价格行情", "行情价格", "price of down", "价格 行情",
+    "今日行情", "本日行情", "日报", "报价",
+]
+
+
+def _looks_like_price_quotation(title: str) -> bool:
+    if not title:
+        return False
+    lower = title.lower()
+    for pat in _PRICE_QUOTATION_PATTERNS:
+        if pat in lower or pat in title:
+            return True
+    # "X月X日 ... 行情" 模式
+    if re.search(r"\d+月\d+日.*行情", title) or re.search(r"\d+月\d+号.*行情", title):
+        return True
+    return False
+
+
+_KNOWLEDGE_MARKERS = [
+    "GB/T", "GB ", "T/CFDIA", "EN ", "ISO", "RDS", "IDFB",
+    "标准", "政策", "法规", "认证", "检测方法", "工艺",
+    "蓬松度", "含绒量", "绒子", "国标", "团体标准", "新国标",
+    "技术规范", "操作规程", "实施细则",
+]
+
+
+def _has_knowledge_marker(title: str) -> bool:
+    if not title:
+        return False
+    return any(marker in title for marker in _KNOWLEDGE_MARKERS)
 
 
 def _knowledge_exists(title: str, source_url: str = "") -> bool:

@@ -10,8 +10,8 @@ export type DownCategory = '白鹅绒' | '灰鹅绒' | '白鸭绒' | '灰鸭绒'
 /** 标准 */
 export type Standard = '国标' | '服装标' | '寝具标' | '欧标' | '美标' | '日标' | '水洗标' | '原料绒' | '原料毛';
 
-/** 数据来源 */
-export type DataSource = '羽绒金网' | '中国羽绒信息网' | '唐贸羽绒城';
+/** 数据来源（统一使用简称） */
+export type DataSource = '羽金' | '中羽' | '唐贸';
 
 /** 价格条目 */
 export interface PriceEntry {

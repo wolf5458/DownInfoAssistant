@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Chip } from '../components/price';
 import { knowledgeApi } from '../services/api';
+import { cn } from '../utils';
 
 interface KnowledgeItem {
   id: string;
@@ -14,13 +15,18 @@ interface KnowledgeItem {
   updatedAt?: string;
 }
 
-const categoryColors: Record<string, string> = {
-  '行业标准': 'bg-primary text-white',
-  '技术资料': 'bg-accent text-white',
-  '政策法规': 'bg-up text-white',
-  '检测方法': 'bg-neutral text-white',
-  '加工工艺': 'bg-primary-dark text-white',
+// 类别样式 — 统一徽章样式：背景柔和、强对比文字、左侧色条
+const categoryStyles: Record<string, string> = {
+  '行业标准': 'bg-primary/10 text-primary border-primary/30',
+  '标准政策': 'bg-primary/10 text-primary border-primary/30',
+  '政策法规': 'bg-up/10 text-up border-up/30',
+  '专业知识': 'bg-accent/10 text-accent border-accent/30',
+  '技术资料': 'bg-accent/10 text-accent border-accent/30',
+  '检测方法': 'bg-neutral/15 text-neutral border-neutral/30',
+  '加工工艺': 'bg-primary-dark/10 text-primary-dark border-primary-dark/30',
 };
+
+const defaultCategoryStyle = 'bg-border text-text-secondary border-border';
 
 export function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -29,7 +35,9 @@ export function KnowledgePage() {
   const [knowledge, setKnowledge] = useState<KnowledgeItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const categories = ['全部', '行业标准', '技术资料', '政策法规', '检测方法', '加工工艺'];
+  // 类别从数据动态生成 — 避免硬编码与已沉淀数据不匹配
+  const dataCategories = Array.from(new Set(knowledge.map(k => k.category).filter(Boolean)));
+  const categories = ['全部', ...dataCategories];
 
   useEffect(() => {
     async function loadKnowledge() {
@@ -60,7 +68,10 @@ export function KnowledgePage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl text-text">专业知识</h1>
+        <div>
+          <h1 className="font-display text-3xl text-text">专业知识</h1>
+          <p className="text-sm text-text-muted mt-1">行业标准、政策法规与技术资料的精选沉淀</p>
+        </div>
         <span className="text-sm text-text-muted">
           共 {filteredKnowledge.length} 条知识
         </span>
@@ -93,7 +104,6 @@ export function KnowledgePage() {
       {/* 知识列表 */}
       <div className="space-y-4">
         {loading ? (
-          // 加载骨架屏
           [...Array(3)].map((_, i) => (
             <div key={i} className="bg-surface rounded-lg border border-border p-5 overflow-hidden">
               <div className="skeleton h-3 w-16 mb-3 rounded"></div>
@@ -102,60 +112,71 @@ export function KnowledgePage() {
               <div className="skeleton h-3 w-24 rounded"></div>
             </div>
           ))
-        ) : filteredKnowledge.map((item) => (
-          <article
-            key={item.id}
-            className="bg-surface rounded-lg border border-border shadow-sm overflow-hidden"
-          >
-            <div
-              className="p-5 cursor-pointer hover:bg-primary/4 transition-fast"
-              onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+        ) : filteredKnowledge.map((item) => {
+          const catStyle = categoryStyles[item.category] || defaultCategoryStyle;
+          return (
+            <article
+              key={item.id}
+              className="bg-surface rounded-lg border border-border shadow-sm overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-medium ${categoryColors[item.category]}`}>
-                      {item.category}
-                    </span>
-                    {item.source && (
-                      <span className="text-xs text-text-muted">来源：{item.source}</span>
+              <div
+                className="p-5 cursor-pointer hover:bg-primary/4 transition-fast"
+                onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className={cn(
+                        'text-xs font-semibold px-2 py-0.5 rounded-full border',
+                        catStyle
+                      )}>
+                        {item.category}
+                      </span>
+                      {item.source && (
+                        <span className="text-xs text-text-muted">来源：{item.source}</span>
+                      )}
+                    </div>
+                    <h3 className="font-heading text-lg font-bold text-text leading-tight">{item.title}</h3>
+                    {item.tags && item.tags.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {item.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="text-xs px-2 py-0.5 rounded-full bg-primary/8 text-primary border border-primary/20"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  <h3 className="font-heading text-lg font-bold text-text">{item.title}</h3>
-                  <div className="flex items-center gap-2 mt-2">
-                    {item.tags.map((tag) => (
-                      <span key={tag} className="text-xs px-2 py-0.5 rounded bg-bg text-text-muted">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
+                  <svg
+                    className={`w-5 h-5 text-text-muted transition-transform flex-shrink-0 ${expandedId === item.id ? 'rotate-180' : ''}`}
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <polyline points="6 9 12 15 18 9" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </div>
-                <svg
-                  className={`w-5 h-5 text-text-muted transition-transform flex-shrink-0 ${expandedId === item.id ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <polyline points="6 9 12 15 18 9" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
               </div>
-            </div>
 
-            {/* 展开内容 */}
-            {expandedId === item.id && (
-              <div className="px-5 pb-5 border-t border-border">
-                <div className="pt-4 text-sm text-text-secondary leading-relaxed whitespace-pre-line">
-                  {item.content}
-                </div>
-                {item.updatedAt && (
-                  <div className="mt-4 text-xs text-text-muted">
-                    更新时间：{item.updatedAt}
+              {/* 展开内容 */}
+              {expandedId === item.id && (
+                <div className="px-5 pb-5 border-t border-border">
+                  <div className="pt-4 text-sm text-text-secondary leading-relaxed whitespace-pre-line">
+                    {item.content}
                   </div>
-                )}
-              </div>
-            )}
-          </article>
-        ))}
+                  {item.updatedAt && (
+                    <div className="mt-4 text-xs text-text-muted">
+                      更新时间：{item.updatedAt}
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
 
       {/* 空状态 */}

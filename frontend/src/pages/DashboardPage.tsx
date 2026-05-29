@@ -17,6 +17,16 @@ import {
 import type { PriceEntry } from '../types';
 import { cn } from '../utils';
 
+// 数据源简称映射（兼容长名 / 简称 / 英文 ID）
+const SOURCE_SHORT: Record<string, string> = {
+  cn_down: '羽金',
+  cfd: '中羽',
+  downmall: '唐贸',
+  '羽绒金网': '羽金',
+  '中国羽绒信息网': '中羽',
+  '唐贸羽绒城': '唐贸',
+};
+
 // 价格快照数据（增强版，支持我们的报价）
 interface PriceSnapshot {
   label: string;
@@ -174,7 +184,7 @@ export function DashboardPage() {
           price: displayPrice,
           change: change,
           changePercent: change,
-          source: '唐贸羽绒城',
+          source: '唐贸',
           date: date,
           updatedAt: date,
           ourPrice: entry.ourPrice,
@@ -194,7 +204,7 @@ export function DashboardPage() {
         price: displayPrice,
         change: change,
         changePercent: change,
-        source: entry.source === 'cn_down' ? '羽绒金网' : entry.source === 'cfd' ? '中国羽绒信息网' : '唐贸羽绒城',
+        source: (entry.source === 'cn_down' ? '羽金' : entry.source === 'cfd' ? '中羽' : '唐贸') as PriceEntry['source'],
         date: date,
         updatedAt: date,
         // 我们的报价字段
@@ -444,7 +454,7 @@ export function DashboardPage() {
           <div>
             <h1 className="font-display text-2xl md:text-3xl text-text tracking-tight">今日行情快照</h1>
             <p className="text-sm text-text-muted mt-1">
-              {priceDate || '加载中...'} · 数据来源: {dataSources.join(' + ') || '羽绒金网'}
+              {priceDate || '加载中...'} · 数据来源: {dataSources.map(s => SOURCE_SHORT[s] || s).join(' + ') || '羽金'}
               {qualityScore > 0 && <span className="ml-2 text-primary">质量评分 {qualityScore}%</span>}
             </p>
           </div>
@@ -459,28 +469,28 @@ export function DashboardPage() {
         <div className="flex items-center gap-2 mb-4">
           <button
             onClick={() => setCardType('duck')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-fast btn-press ${
+            className={cn(
+              'px-4 py-2 rounded-md text-sm transition-fast btn-press',
               cardType === 'duck'
-                ? 'bg-primary text-white shadow-sm'
-                : 'bg-bg border border-border text-text-secondary hover:border-primary hover:text-primary'
-            }`}
+                ? 'bg-primary text-white font-bold shadow-sm ring-1 ring-primary'
+                : 'bg-bg border border-border text-text-secondary font-medium hover:border-primary hover:text-primary'
+            )}
           >
             鸭绒
           </button>
           <button
             onClick={() => setCardType('goose')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-fast btn-press ${
+            className={cn(
+              'px-4 py-2 rounded-md text-sm transition-fast btn-press',
               cardType === 'goose'
-                ? 'bg-primary text-white shadow-sm'
-                : 'bg-bg border border-border text-text-secondary hover:border-primary hover:text-primary'
-            }`}
+                ? 'bg-primary text-white font-bold shadow-sm ring-1 ring-primary'
+                : 'bg-bg border border-border text-text-secondary font-medium hover:border-primary hover:text-primary'
+            )}
           >
             鹅绒
           </button>
           <span className="text-xs text-text-muted ml-2">
-            服装标 {cardType === 'duck' ? '鸭绒' : '鹅绒'} ·
-            {priceCards.filter(c => c.sourceCount === 3).length > 0 && ` ${priceCards.filter(c => c.sourceCount === 3).length} 个三源数据`}
-            {priceCards.filter(c => c.sourceCount === 2).length > 0 && ` ${priceCards.filter(c => c.sourceCount === 2).length} 个双源数据`}
+            服装标 · 共 {priceCards.length} 个规格
           </span>
         </div>
         {loading ? (
@@ -542,13 +552,23 @@ export function DashboardPage() {
             <div className="flex gap-2">
               <button
                 onClick={() => { setTrendDays(30); loadTrendData(trendFeatherType, trendSpec, 30); }}
-                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendDays === 30 ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-border'}`}
+                className={cn(
+                  'px-3 py-1.5 text-xs rounded-md transition-fast btn-press',
+                  trendDays === 30
+                    ? 'bg-primary text-white font-bold shadow-sm'
+                    : 'bg-bg border border-border text-text-secondary font-medium hover:border-primary hover:text-primary'
+                )}
               >
                 30日
               </button>
               <button
                 onClick={() => { setTrendDays(90); loadTrendData(trendFeatherType, trendSpec, 90); }}
-                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendDays === 90 ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-border'}`}
+                className={cn(
+                  'px-3 py-1.5 text-xs rounded-md transition-fast btn-press',
+                  trendDays === 90
+                    ? 'bg-primary text-white font-bold shadow-sm'
+                    : 'bg-bg border border-border text-text-secondary font-medium hover:border-primary hover:text-primary'
+                )}
               >
                 90日
               </button>
@@ -561,7 +581,12 @@ export function DashboardPage() {
               <button
                 key={spec}
                 onClick={() => { setTrendSpec(spec); loadTrendData(trendFeatherType, spec, trendDays); }}
-                className={`px-3 py-1 text-xs rounded-md font-medium transition-fast ${trendSpec === spec ? 'bg-primary text-white' : 'bg-border text-text-secondary hover:bg-primary/10'}`}
+                className={cn(
+                  'px-3 py-1.5 text-xs rounded-md transition-fast btn-press',
+                  trendSpec === spec
+                    ? 'bg-primary text-white font-bold shadow-sm'
+                    : 'bg-bg border border-border text-text-secondary font-medium hover:border-primary hover:text-primary'
+                )}
               >
                 {spec}%
               </button>
@@ -571,8 +596,8 @@ export function DashboardPage() {
         <div className="h-64">
           <TrendChart data={trendData} />
         </div>
-        {/* 查看更多价格走势 */}
-        <div className="flex justify-end mt-3">
+        {/* 查看更多价格走势 — 与图表保留间距，避免视觉交叉 */}
+        <div className="flex justify-end pt-6 mt-2 border-t border-border/60">
           <a
             href="/trend"
             className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary-dark font-medium transition-fast"
@@ -659,8 +684,8 @@ export function DashboardPage() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-text-muted font-medium">来源</span>
-          {['羽绒金网', '中羽网', '唐贸'].map((src) => (
-            <Chip key={src} label={src} active={sources.includes(src as any)} onClick={() => toggleSource(src as any)} />
+          {(['羽金', '中羽', '唐贸'] as const).map((src) => (
+            <Chip key={src} label={src} active={sources.includes(src)} onClick={() => toggleSource(src)} />
           ))}
         </div>
       </section>

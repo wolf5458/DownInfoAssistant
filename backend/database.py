@@ -224,32 +224,72 @@ def get_prices_by_sku(sku: str, days: int = 30) -> List[Dict]:
         return [dict(row) for row in rows]
 
 
-def get_price_for_fluctuation(sku: str, source: str, date: str, days_ago: int = 7) -> Optional[float]:
+def get_price_for_fluctuation(
+    sku: str,
+    source: str,
+    date: str,
+    days_ago: int = 7,
+    tolerance_days: int = 4,
+    max_lookback_days: int = 21,
+) -> Optional[float]:
     """
-    获取指定 SKU、源、日期之前 N 天的价格，用于计算涨跌幅
+    获取指定 SKU、源、日期之前 N 天附近的价格，用于计算涨跌幅。
+
+    采集存在天然空档（周末、节假日、源延迟），严格 `date - days_ago` 命中率太低。
+    我们改为在 `[date - days_ago - tolerance, date - days_ago + tolerance]` 之间
+    查找最接近目标日的一条；若仍空，再回退到 `[date - max_lookback, date - 1]`
+    内最近的一条（保底，确保有趋势信号）。
 
     Args:
         sku: SKU 编码
         source: 数据源 ('cn_down', 'cfd', 'downmall', 'weighted')
         date: 当前日期 (YYYY-MM-DD)
-        days_ago: 往前多少天 (默认7天)
+        days_ago: 期望往前多少天 (默认7天)
+        tolerance_days: 围绕目标日允许的左右浮动 (默认 ±4 天)
+        max_lookback_days: 兜底回看最大天数 (默认 21 天)
 
     Returns:
         历史价格，如果没有则返回 None
     """
-    from datetime import datetime, timedelta
-
     try:
-        target_date = (datetime.strptime(date, "%Y-%m-%d") - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+        current = datetime.strptime(date, "%Y-%m-%d")
     except ValueError:
         return None
 
+    target = (current - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+    window_start = (current - timedelta(days=days_ago + tolerance_days)).strftime("%Y-%m-%d")
+    window_end = (current - timedelta(days=max(1, days_ago - tolerance_days))).strftime("%Y-%m-%d")
+    fallback_start = (current - timedelta(days=max_lookback_days)).strftime("%Y-%m-%d")
+    fallback_end = (current - timedelta(days=1)).strftime("%Y-%m-%d")
+
     with get_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute("""
+        # 优先取目标窗口内距离目标日最近的一条
+        cursor.execute(
+            """
+            SELECT unit_price, date FROM prices
+            WHERE sku = ? AND source = ?
+              AND date >= ? AND date <= ?
+            ORDER BY ABS(julianday(date) - julianday(?)) ASC
+            LIMIT 1
+            """,
+            (sku, source, window_start, window_end, target),
+        )
+        row = cursor.fetchone()
+        if row:
+            return row['unit_price']
+
+        # 兜底：回看 max_lookback_days 内最近一条历史价
+        cursor.execute(
+            """
             SELECT unit_price FROM prices
-            WHERE sku = ? AND source = ? AND date = ?
-        """, (sku, source, target_date))
+            WHERE sku = ? AND source = ?
+              AND date >= ? AND date <= ?
+            ORDER BY date DESC
+            LIMIT 1
+            """,
+            (sku, source, fallback_start, fallback_end),
+        )
         row = cursor.fetchone()
         return row['unit_price'] if row else None
 
