@@ -30,32 +30,54 @@ DownInfoAssistant 是一个专注于羽绒行业的数据平台，整合多个�
 - **Node.js**: 18+
 - **npm/pnpm**: 最新版
 
-### 安装步骤
+### 安装步骤（小团队快速启动）
 
 ```bash
 # 1. 克隆项目
-git clone https://github.com/your-username/DownInfoAssistant.git
+git clone https://github.com/wolf5458/DownInfoAssistant.git
 cd DownInfoAssistant
 
-# 2. 安装后端依赖
-pip install -r backend/requirements.txt
+# 2. 安装后端依赖。推荐使用虚拟环境，避免污染系统 Python
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
 
 # 3. 安装前端依赖
 cd frontend
 npm install
 cd ..
 
-# 4. 采集数据
-python3 backend/unified_fetcher.py fetch --date 2026-05-23
+# 4. 可选：配置环境变量。不开 AI 也可以先跑起来
+cp .env.example .env
 
-# 5. 复制数据到前端
-cp backend/data/*.json frontend/public/data/
+# 5. 启动后端 API，默认使用仓库内置 SQLite 快照 backend/data/downinfo.db
+.venv/bin/python -m uvicorn backend.api.server:app --host 127.0.0.1 --port 8000
 
-# 6. 启动前端开发服务器
-cd frontend && npm run dev
+# 6. 另开一个终端启动前端
+cd frontend
+npm run dev -- --host 127.0.0.1 --port 5176
 ```
 
-访问 http://localhost:5173 查看效果。
+访问 http://127.0.0.1:5176 查看效果。
+
+当前仓库已经提交了可直接使用的 SQLite 数据快照，包含价格、行业新闻、专业知识、信息源、微信文章入库结果。换电脑同步后，只要依赖安装完成，启动后端和前端即可看到内容。
+
+常用维护命令：
+
+```bash
+# 一键采集价格 + 48 小时实时信息
+./scripts/collect_all.sh
+
+# 健康检查：价格、市场概览、48 小时信息聚合门禁
+./scripts/healthcheck.sh
+
+# 前端生产构建验证
+cd frontend && npm run build
+```
+
+说明：
+- `.env` 不提交到 Git；小团队部署时从 `.env.example` 复制，并填入真实 `AI_API_KEY`、`ADMIN_PASSWORD` 等。
+- 后端默认端口是 `8000`，前端开发端口建议固定 `5176`。
+- `backend/data/downinfo.db` 是当前可运行数据库快照；采集任务会持续更新它。
 
 ---
 
@@ -66,7 +88,7 @@ DownInfoAssistant/
 ├── backend/                    # 后端代码
 │   ├── api/                    # API 服务
 │   │   └── server.py           # FastAPI 服务
-│   ├── data/                   # 数据文件 (JSON)
+│   ├── data/                   # SQLite 数据库与少量历史数据
 │   ├── data_model.py           # 数据模型定义
 │   ├── unified_fetcher.py      # 统一数据采集器
 │   ├── news_fetcher.py         # 新闻采集器
@@ -91,7 +113,7 @@ DownInfoAssistant/
 │   │   ├── stores/             # 状态管理 (Zustand)
 │   │   ├── types/              # 类型定义
 │   │   └── utils/              # 工具函数
-│   ├── public/data/            # 静态数据文件
+│   ├── public/data/            # 前端静态资源
 │   ├── package.json
 │   └── vite.config.ts
 │
@@ -99,8 +121,8 @@ DownInfoAssistant/
 ├── cn_down_fetcher.py          # 羽绒金网采集器
 ├── downmall_fetcher.py         # 唐贸羽绒城采集器
 │
-├── DESIGN.md                   # 设计文档
-├── DATA_MODEL.md               # 数据模型文档
+├── docs/DESIGN.md              # 设计文档
+├── docs/DATA_MODEL.md          # 数据模型文档
 ├── CLAUDE.md                   # 项目说明 (Claude AI)
 └── README.md                   # 本文件
 ```
@@ -156,7 +178,7 @@ RF-广州-0 = 原料毛-广州产区
 ### 后端
 - **Python 3.9+** - 运行时
 - **FastAPI** - API 框架
-- **JSON 文件存储** - 数据持久化
+- **SQLite** - 价格、新闻、知识库、信息源与采集队列持久化
 
 ---
 
@@ -198,8 +220,10 @@ npm run build        # 构建生产版本
 npm run preview      # 预览生产版本
 
 # 后端开发
-python3 backend/unified_fetcher.py fetch --date YYYY-MM-DD  # 采集数据
-python3 backend/main.py                                     # 启动后端服务
+.venv/bin/python -m uvicorn backend.api.server:app --host 127.0.0.1 --port 8000
+.venv/bin/python backend/unified_fetcher.py fetch
+.venv/bin/python backend/realtime_pipeline.py --hours 48
+./scripts/healthcheck.sh
 ```
 
 ---
