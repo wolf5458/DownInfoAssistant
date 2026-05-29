@@ -380,7 +380,8 @@ def generate_ai_purchase_advices() -> List[Dict]:
         print("[采购建议] AI 未配置，使用规则建议")
         result = None
     else:
-        result = call_ai_json(prompt, temperature=0.3, max_tokens=3000)
+        # 6 SKU + 市场综述 + 每条 reasons/action_items，给足 token 避免 JSON 截断
+        result = call_ai_json(prompt, temperature=0.3, max_tokens=6000)
 
     advices = []
 
