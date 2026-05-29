@@ -314,6 +314,8 @@ export const newsApi = {
     // 映射后端字段到前端 NewsItem 格式
     const items: NewsItem[] = (data.items ?? []).map((item: Record<string, unknown>) => {
       const rawCategory = String(item.category ?? '');
+      const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+      const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
       return {
         id: String(item.id ?? ''),
         title: String(item.title ?? ''),
@@ -324,7 +326,13 @@ export const newsApi = {
         sourceUrl: String(item.url ?? item.sourceUrl ?? ''),
         publishedAt: String(item.publishedAt ?? ''),
         tags: Array.isArray(item.tags) ? item.tags as string[] : [],
-        relevanceScore: typeof item.relevanceScore === 'number' ? item.relevanceScore : undefined,
+        relevanceScore: num(item.relevanceScore),
+        qualityScore: num(item.qualityScore),
+        sentimentScore: num(item.sentimentScore),
+        impactDirection: str(item.impactDirection) as NewsItem['impactDirection'],
+        impactIntensity: str(item.impactIntensity) as NewsItem['impactIntensity'],
+        impactTargets: Array.isArray(item.impactTargets) ? item.impactTargets as string[] : undefined,
+        eventType: str(item.eventType),
       };
     });
 

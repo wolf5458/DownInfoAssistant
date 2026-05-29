@@ -282,10 +282,6 @@ def generate_ai_purchase_advices() -> List[Dict]:
     if cached:
         return cached.get('advices', [])
 
-    if not is_configured():
-        print("[采购建议] AI 未配置，返回空列表")
-        return []
-
     price_data = get_latest_price_data()
     if not price_data:
         print("[采购建议] 无价格数据")
@@ -379,7 +375,12 @@ def generate_ai_purchase_advices() -> List[Dict]:
 - 给出具体可操作的建议
 - 只返回 JSON"""
 
-    result = call_ai_json(prompt, temperature=0.3, max_tokens=3000)
+    # AI 未配置时直接走规则回退（带季节性 + 趋势 + 同比的丰富建议）
+    if not is_configured():
+        print("[采购建议] AI 未配置，使用规则建议")
+        result = None
+    else:
+        result = call_ai_json(prompt, temperature=0.3, max_tokens=3000)
 
     advices = []
 

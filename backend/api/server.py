@@ -21,6 +21,14 @@ _PROJECT_ROOT = _BACKEND_DIR.parent
 sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_PROJECT_ROOT))
 
+# 加载 .env（允许 .env.local 覆盖），让 PORT/ADMIN_PASSWORD/NEWS_* 等环境变量在子模块前生效
+try:
+    from dotenv import load_dotenv
+    load_dotenv(_PROJECT_ROOT / ".env")
+    load_dotenv(_PROJECT_ROOT / ".env.local", override=True)
+except ImportError:
+    pass
+
 # 导入数据库模块
 from database import (
     get_connection,
@@ -1058,19 +1066,18 @@ async def get_collector_platforms():
 @app.get("/api/advice")
 async def get_advice():
     """获取采购建议（基于价格数据 + AI 分析）"""
-    # 使用新的 AI 采购建议服务
     try:
         sys.path.insert(0, str(_BACKEND_DIR))
         from advice_service import generate_ai_purchase_advices
 
         advices = generate_ai_purchase_advices()
-
-        # 转换格式以匹配前端
+        # AI 未配置 / AI 返回空 / 价格数据缺失时，回退到规则建议
+        if not advices:
+            advices = _get_rule_based_advices()
         return advices
 
     except Exception as e:
         print(f"AI 建议生成失败: {e}")
-        # 回退到规则建议
         return _get_rule_based_advices()
 
 
@@ -1423,11 +1430,15 @@ async def admin_collect_data(
     """管理员手动触发数据采集
 
     sources 参数：
-    - prices 或留空：采集价格数据
+    - prices / cn_down / cfd / downmall：采集价格数据（细分源走 unified_fetcher --source）
     - news：采集新闻数据
-    - all：采集全部
+    - wechat：处理微信 URL 队列
+    - all 或留空：采集全部
     """
     verify_admin_token(authorization)
+
+    PRICE_SOURCES = {"prices", "cn_down", "cfd", "downmall"}
+    src = sources or ""
 
     results = []
 
@@ -1435,32 +1446,35 @@ async def admin_collect_data(
         import subprocess
 
         # 1. 价格数据采集
-        if not sources or sources in ["prices", "all"]:
-            cmd = ["python3", str(_PROJECT_ROOT / "unified_fetcher.py"), "fetch"]
+        if not sources or src in PRICE_SOURCES or src == "all":
+            cmd = ["python3", str(_BACKEND_DIR / "unified_fetcher.py"), "fetch"]
+            if src in {"cn_down", "cfd", "downmall"}:
+                cmd.extend(["--sources", src])
             result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(_PROJECT_ROOT))
+            tag = src if src in {"cn_down", "cfd", "downmall"} else "价格数据"
             if result.returncode == 0:
-                results.append("价格数据采集成功")
+                results.append(f"{tag} 采集成功")
             else:
-                results.append(f"价格数据采集失败: {result.stderr[:100]}")
+                results.append(f"{tag} 采集失败: {result.stderr[:100]}")
 
         # 2. 新闻数据采集
-        if sources in ["news", "all"] or not sources:
+        if not sources or src in {"news", "all"}:
             from information_collector import collect_fresh_information
             from ai_service import is_configured
             news_count = len(collect_fresh_information(use_ai=is_configured(), limit=80))
             results.append(f"48小时行业信息采集成功，新增 {news_count} 条")
 
         # 3. 微信 URL 队列处理
-        if sources in ["wechat", "all"]:
+        if src in {"wechat", "all"}:
             from newscrawler_adapter import process_wechat_queue
             result = process_wechat_queue(limit=10)
             results.append(f"微信队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条")
 
-        if sources in ["news", "wechat", "all"] or not sources:
+        if not sources or src in {"news", "wechat", "all"}:
             from source_discovery import sync_source_metrics_from_news
             sync_source_metrics_from_news()
 
-        return {"status": "success", "message": " | ".join(results)}
+        return {"status": "success", "message": " | ".join(results) if results else "未执行任何采集"}
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"采集失败: {e}")
@@ -1609,4 +1623,5 @@ async def generate_report(authorization: Optional[str] = Header(None)):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    port = int(os.environ.get("PORT", "5182"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
