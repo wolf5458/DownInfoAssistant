@@ -11,16 +11,17 @@
   /* Colors */
   --color-primary: #1B4D3E;
   --color-primary-dark: #2D6A4F;
+  --color-primary-contrast: #FFFFFF;
   --color-surface: #FAFAF8;
-  --color-accent: #C8553D;
-  --color-accent-dark: #D4694F;
+  --color-accent: #B54834;
+  --color-accent-dark: #C8553D;
   --color-up: #2D6A4F;
   --color-down: #B5383B;
   --color-neutral: #6B7280;
   --color-border: #E5E7EB;
   --color-text: #1F2937;
   --color-text-secondary: #4B5563;
-  --color-text-muted: #9CA3AF;
+  --color-text-muted: #5F6B76;
   --color-bg: #F3F4F1;
 
   /* Font families - 使用系统字体 */
@@ -32,6 +33,22 @@
   --transition-fast: 150ms;
   --transition-normal: 250ms;
   --transition-slow: 400ms;
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-surface: #16211D;
+  --color-bg: #0F1714;
+  --color-border: #2B3D35;
+  --color-text: #F1F5F2;
+  --color-text-secondary: #C7D2CC;
+  --color-text-muted: #94A39C;
+  --color-neutral: #A7B5AE;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -62,15 +79,16 @@ body {
 }
 
 a {
-  color: inherit;
   text-decoration: none;
 }
 
 button {
   font-family: inherit;
   cursor: pointer;
-  border: none;
-  background: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 :focus-visible {
@@ -81,6 +99,29 @@ button {
 
 ::selection {
   background: rgba(27,77,62,0.15);
+}
+
+[data-theme='dark'] .text-primary {
+  color: #8BD9B3;
+}
+
+[data-theme='dark'] .text-primary-dark,
+[data-theme='dark'] .hover\:text-primary:hover,
+[data-theme='dark'] .hover\:text-primary-dark:hover {
+  color: #A7E8C8;
+}
+
+[data-theme='dark'] .text-accent,
+[data-theme='dark'] .hover\:text-accent:hover {
+  color: #FFAB91;
+}
+
+[data-theme='dark'] .text-up {
+  color: #8BD9B3;
+}
+
+[data-theme='dark'] .text-down {
+  color: #FF9A9D;
 }
 
 /* ═══════════════════════════════════════════════════

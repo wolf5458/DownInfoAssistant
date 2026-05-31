@@ -179,7 +179,7 @@ export function Chip({ label, active, onClick }: ChipProps) {
       className={cn(
         'text-xs font-medium px-3 py-1.5 rounded-full border-[1.5px] transition-fast whitespace-nowrap select-none btn-press',
         active
-          ? 'border-primary bg-primary/8 text-primary font-semibold'
+          ? 'border-primary bg-primary text-primary-contrast font-semibold shadow-sm'
           : 'border-border bg-surface text-text-secondary hover:border-primary hover:text-primary'
       )}
     >
