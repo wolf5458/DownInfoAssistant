@@ -23,6 +23,8 @@ export function SourceManagePage() {
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(true);
   const [discoverStatus, setDiscoverStatus] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [busySourceIds, setBusySourceIds] = useState<Set<number>>(new Set());
   const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'web' | 'wechat'>('all');
 
@@ -53,6 +55,14 @@ export function SourceManagePage() {
     }
   };
 
+  const handleUnauthorized = (res: Response) => {
+    if (res.status !== 401) return false;
+    localStorage.removeItem('admin_token');
+    localStorage.removeItem('admin_token_expiry');
+    window.location.reload();
+    return true;
+  };
+
   const runDiscovery = async () => {
     setDiscoverStatus('正在启动信息源发现...');
     try {
@@ -62,8 +72,9 @@ export function SourceManagePage() {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (handleUnauthorized(res)) return;
       const data = await res.json();
-      setDiscoverStatus(data.message);
+      setDiscoverStatus(data.message || '信息源发现任务已完成');
 
       // 5秒后刷新列表
       setTimeout(() => {
@@ -84,6 +95,7 @@ export function SourceManagePage() {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (handleUnauthorized(res)) return;
       const data = await res.json();
       setDiscoverStatus(data.message || '精选源写入完成');
       loadSources();
@@ -94,45 +106,81 @@ export function SourceManagePage() {
   };
 
   const approveSource = async (id: number) => {
+    setBusySourceIds((prev) => new Set(prev).add(id));
+    setActionStatus('正在启用信息源...');
     try {
-      await fetch(`/api/admin/sources/${id}/approve`, {
+      const res = await fetch(`/api/admin/sources/${id}/approve`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) throw new Error('启用失败');
+      setActionStatus('信息源已启用');
       loadSources();
     } catch (e) {
-      console.error('批准失败:', e);
+      setActionStatus(e instanceof Error ? e.message : '启用失败');
+    } finally {
+      setBusySourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      setTimeout(() => setActionStatus(null), 3000);
     }
   };
 
   const rejectSource = async (id: number) => {
+    setBusySourceIds((prev) => new Set(prev).add(id));
+    setActionStatus('正在禁用信息源...');
     try {
-      await fetch(`/api/admin/sources/${id}/reject`, {
+      const res = await fetch(`/api/admin/sources/${id}/reject`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) throw new Error('禁用失败');
+      setActionStatus('信息源已禁用');
       loadSources();
     } catch (e) {
-      console.error('拒绝失败:', e);
+      setActionStatus(e instanceof Error ? e.message : '禁用失败');
+    } finally {
+      setBusySourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      setTimeout(() => setActionStatus(null), 3000);
     }
   };
 
   const deleteSource = async (id: number) => {
     if (!confirm('确定要删除此信息源？')) return;
+    setBusySourceIds((prev) => new Set(prev).add(id));
+    setActionStatus('正在删除信息源...');
     try {
-      await fetch(`/api/admin/sources/${id}`, {
+      const res = await fetch(`/api/admin/sources/${id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
       });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) throw new Error('删除失败');
+      setActionStatus('信息源已删除');
       loadSources();
     } catch (e) {
-      console.error('删除失败:', e);
+      setActionStatus(e instanceof Error ? e.message : '删除失败');
+    } finally {
+      setBusySourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      setTimeout(() => setActionStatus(null), 3000);
     }
   };
 
@@ -193,6 +241,16 @@ export function SourceManagePage() {
       {discoverStatus && (
         <div className="bg-primary/10 border border-primary/20 rounded-lg p-4 text-sm text-primary">
           {discoverStatus}
+        </div>
+      )}
+
+      {actionStatus && (
+        <div className={`rounded-lg p-4 text-sm ${
+          actionStatus.includes('失败')
+            ? 'bg-down/10 border border-down/20 text-down'
+            : 'bg-up/10 border border-up/20 text-up'
+        }`}>
+          {actionStatus}
         </div>
       )}
 
@@ -327,39 +385,44 @@ export function SourceManagePage() {
                       <>
                         <button
                           onClick={() => approveSource(source.id)}
+                          disabled={busySourceIds.has(source.id)}
                           className="px-3 py-1.5 bg-up text-white rounded text-xs font-medium hover:bg-up/90 transition-fast"
                         >
-                          批准
+                          {busySourceIds.has(source.id) ? '处理中...' : '批准'}
                         </button>
                         <button
                           onClick={() => rejectSource(source.id)}
+                          disabled={busySourceIds.has(source.id)}
                           className="px-3 py-1.5 bg-down text-white rounded text-xs font-medium hover:bg-down/90 transition-fast"
                         >
-                          拒绝
+                          {busySourceIds.has(source.id) ? '处理中...' : '拒绝'}
                         </button>
                       </>
                     )}
                     {source.status === 'active' && (
                       <button
                         onClick={() => rejectSource(source.id)}
-                        className="px-3 py-1.5 border border-border text-text-secondary rounded text-xs font-medium hover:border-down hover:text-down transition-fast"
+                        disabled={busySourceIds.has(source.id)}
+                        className="px-3 py-1.5 border border-border text-text-secondary rounded text-xs font-medium hover:border-down hover:text-down transition-fast disabled:opacity-50"
                       >
-                        禁用
+                        {busySourceIds.has(source.id) ? '处理中...' : '禁用'}
                       </button>
                     )}
                     {(source.status === 'rejected' || source.status === 'paused') && (
                       <button
                         onClick={() => approveSource(source.id)}
-                        className="px-3 py-1.5 border border-border text-text-secondary rounded text-xs font-medium hover:border-up hover:text-up transition-fast"
+                        disabled={busySourceIds.has(source.id)}
+                        className="px-3 py-1.5 border border-border text-text-secondary rounded text-xs font-medium hover:border-up hover:text-up transition-fast disabled:opacity-50"
                       >
-                        启用
+                        {busySourceIds.has(source.id) ? '处理中...' : '启用'}
                       </button>
                     )}
                     <button
                       onClick={() => deleteSource(source.id)}
-                      className="px-3 py-1.5 border border-border text-text-muted rounded text-xs font-medium hover:border-down hover:text-down transition-fast"
+                      disabled={busySourceIds.has(source.id)}
+                      className="px-3 py-1.5 border border-border text-text-muted rounded text-xs font-medium hover:border-down hover:text-down transition-fast disabled:opacity-50"
                     >
-                      删除
+                      {busySourceIds.has(source.id) ? '处理中...' : '删除'}
                     </button>
                   </div>
                 </div>

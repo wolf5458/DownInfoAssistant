@@ -1,9 +1,9 @@
 // 系统设置页面
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function SystemSettingsPage() {
-  const [saved, setSaved] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   // AI 配置
   const [aiConfig, setAiConfig] = useState({
@@ -25,15 +25,28 @@ export function SystemSettingsPage() {
     alertThreshold: '3.0',
   });
 
+  useEffect(() => {
+    try {
+      const savedAi = localStorage.getItem('admin_ai_config_draft');
+      const savedPush = localStorage.getItem('admin_push_config_draft');
+      if (savedAi) setAiConfig(JSON.parse(savedAi));
+      if (savedPush) setPushConfig(JSON.parse(savedPush));
+    } catch {
+      localStorage.removeItem('admin_ai_config_draft');
+      localStorage.removeItem('admin_push_config_draft');
+    }
+  }, []);
+
   const handleSaveAiConfig = () => {
-    // 实际保存到后端
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    localStorage.setItem('admin_ai_config_draft', JSON.stringify(aiConfig));
+    setSavedMessage('AI 配置已保存为本浏览器草稿；生产环境请同步修改 .env 并重启后端。');
+    setTimeout(() => setSavedMessage(null), 5000);
   };
 
   const handleSavePushConfig = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    localStorage.setItem('admin_push_config_draft', JSON.stringify(pushConfig));
+    setSavedMessage('推送配置已保存为本浏览器草稿；生产环境请同步修改 .env 并重启后端。');
+    setTimeout(() => setSavedMessage(null), 5000);
   };
 
   return (
@@ -43,9 +56,9 @@ export function SystemSettingsPage() {
         <p className="text-sm text-text-muted mt-1">配置 AI 服务、推送渠道和系统参数</p>
       </div>
 
-      {saved && (
+      {savedMessage && (
         <div className="bg-up/10 border border-up/20 rounded-lg p-4 text-sm text-up">
-          设置已保存
+          {savedMessage}
         </div>
       )}
 
@@ -93,7 +106,7 @@ export function SystemSettingsPage() {
             onClick={handleSaveAiConfig}
             className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast"
           >
-            保存 AI 配置
+            保存 AI 配置草稿
           </button>
         </div>
       </div>
@@ -118,9 +131,9 @@ export function SystemSettingsPage() {
 
           {/* 邮件推送 */}
           <div className="border-t border-border pt-4">
-            <div className="flex items-center justify-between mb-3">
-              <label className="text-sm font-medium text-text">邮件推送</label>
-              <label className="relative inline-flex items-center cursor-pointer">
+            <label className="flex items-center justify-between mb-3 cursor-pointer rounded-md px-2 py-1 hover:bg-primary/5 transition-fast">
+              <span className="text-sm font-medium text-text">邮件推送</span>
+              <span className="relative inline-flex items-center">
                 <input
                   type="checkbox"
                   checked={pushConfig.emailEnabled}
@@ -128,8 +141,8 @@ export function SystemSettingsPage() {
                   className="sr-only peer"
                 />
                 <div className="w-11 h-6 bg-border rounded-full peer peer-checked:bg-primary transition-fast after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-fast peer-checked:after:translate-x-5" />
-              </label>
-            </div>
+              </span>
+            </label>
 
             {pushConfig.emailEnabled && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-4">
@@ -184,9 +197,9 @@ export function SystemSettingsPage() {
 
           {/* 企业微信 */}
           <div className="border-t border-border pt-4">
-            <div className="flex items-center justify-between mb-3">
-              <label className="text-sm font-medium text-text">企业微信推送</label>
-              <label className="relative inline-flex items-center cursor-pointer">
+            <label className="flex items-center justify-between mb-3 cursor-pointer rounded-md px-2 py-1 hover:bg-primary/5 transition-fast">
+              <span className="text-sm font-medium text-text">企业微信推送</span>
+              <span className="relative inline-flex items-center">
                 <input
                   type="checkbox"
                   checked={pushConfig.wechatEnabled}
@@ -194,8 +207,8 @@ export function SystemSettingsPage() {
                   className="sr-only peer"
                 />
                 <div className="w-11 h-6 bg-border rounded-full peer peer-checked:bg-primary transition-fast after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-fast peer-checked:after:translate-x-5" />
-              </label>
-            </div>
+              </span>
+            </label>
 
             {pushConfig.wechatEnabled && (
               <div className="pl-4">
@@ -215,7 +228,7 @@ export function SystemSettingsPage() {
             onClick={handleSavePushConfig}
             className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast"
           >
-            保存推送配置
+            保存推送配置草稿
           </button>
         </div>
       </div>
@@ -224,7 +237,7 @@ export function SystemSettingsPage() {
       <div className="bg-primary/5 rounded-lg border border-primary/20 p-5">
         <h2 className="font-heading font-semibold text-text mb-3">环境变量配置</h2>
         <p className="text-sm text-text-secondary mb-3">
-          以上设置会保存到 .env 文件，也可以直接编辑 .env 文件：
+          当前页面不会直接写入服务器 .env，避免浏览器误改生产密钥。确认配置后请在部署机器编辑 .env：
         </p>
         <pre className="text-xs text-text-muted bg-bg rounded p-3 overflow-x-auto">
 {`# AI 配置

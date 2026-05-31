@@ -44,6 +44,7 @@ export function ComparePage() {
   const [filterStandard, setFilterStandard] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [filterSpec, setFilterSpec] = useState<number | null>(null);
+  const [selectionMessage, setSelectionMessage] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadCompareData() {
@@ -84,9 +85,18 @@ export function ComparePage() {
     const enabledCount = items.filter(i => i.enabled).length;
     const item = items.find(i => i.id === id);
 
-    if (item?.enabled && enabledCount <= 1) return; // 至少保留一个
-    if (!item?.enabled && enabledCount >= 4) return; // 最多4个
+    if (item?.enabled && enabledCount <= 1) {
+      setSelectionMessage('至少保留 1 个品种用于对比');
+      setTimeout(() => setSelectionMessage(null), 2500);
+      return;
+    }
+    if (!item?.enabled && enabledCount >= 4) {
+      setSelectionMessage('最多同时选择 4 个品种');
+      setTimeout(() => setSelectionMessage(null), 2500);
+      return;
+    }
 
+    setSelectionMessage(null);
     setItems(items.map(i =>
       i.id === id ? { ...i, enabled: !i.enabled } : i
     ));
@@ -110,6 +120,12 @@ export function ComparePage() {
           已选 {enabledItems.length}/4 个品种
         </span>
       </div>
+
+      {selectionMessage && (
+        <div className="bg-primary/10 border border-primary/20 rounded-lg px-4 py-3 text-sm text-primary">
+          {selectionMessage}
+        </div>
+      )}
 
       {/* 筛选器 */}
       <div className="flex flex-wrap gap-4 items-center">

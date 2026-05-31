@@ -91,7 +91,7 @@ export function DataCollectPage() {
     }
   };
 
-  const loadWechatQueue = async () => {
+  const loadWechatQueue = async (showFeedback = false) => {
     try {
       const res = await fetch('/api/admin/wechat/queue?limit=20', {
         headers: {
@@ -101,8 +101,11 @@ export function DataCollectPage() {
       if (handleUnauthorized(res)) return;
       const data = await res.json();
       setWechatQueue(data.items || []);
+      if (showFeedback) {
+        setWechatResult(`队列已刷新，当前显示 ${data.items?.length || 0} 条`);
+      }
     } catch (e) {
-      console.error('加载微信队列失败:', e);
+      setWechatResult('加载微信队列失败');
     }
   };
 
@@ -247,7 +250,7 @@ export function DataCollectPage() {
             <p className="text-sm text-text-muted mt-1">粘贴公众号文章 URL，系统会通过 NewsCrawler 提取正文并反向沉淀公众号源</p>
           </div>
           <button
-            onClick={loadWechatQueue}
+            onClick={() => loadWechatQueue(true)}
             className="px-3 py-2 border border-border text-text-secondary rounded-md text-sm hover:border-primary hover:text-primary transition-fast"
           >
             刷新队列

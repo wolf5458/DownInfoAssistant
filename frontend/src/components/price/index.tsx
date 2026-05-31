@@ -88,7 +88,7 @@ interface OurPriceCardProps {
   }>;
 }
 
-export function OurPriceCard({ label, ourPrice, algorithm: _algorithm, sourceCount, change, sourcePrices }: OurPriceCardProps) {
+export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, sourcePrices }: OurPriceCardProps) {
   const [expanded, setExpanded] = useState(false);
   const trendClass = change > 0 ? 'text-up' : change < 0 ? 'text-down' : 'text-text-muted';
 
@@ -140,7 +140,7 @@ export function OurPriceCard({ label, ourPrice, algorithm: _algorithm, sourceCou
         <span>{formatChangePercent(change)}</span>
         <span className="text-text-muted ml-auto flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-primary/50"></span>
-          {sourceCount}源
+          {ALGORITHM_NAMES[algorithm] ?? `${sourceCount}源`}
         </span>
       </div>
 

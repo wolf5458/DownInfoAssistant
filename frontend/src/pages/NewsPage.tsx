@@ -31,8 +31,12 @@ export function NewsPage() {
   const [news, setNews] = useState<NewsItemWithDate[]>([]);
   const [status, setStatus] = useState<InformationStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSearchQuery(params.get('q')?.trim() || '');
+
     async function loadNews() {
       setLoading(true);
       try {
@@ -62,9 +66,16 @@ export function NewsPage() {
     loadNews();
   }, []);
 
-  const filteredNews = activeCategory === '全部'
-    ? news
-    : news.filter(n => n.category === activeCategory || n.eventType === activeCategory);
+  const filteredNews = news.filter((item) => {
+    const categoryMatched = activeCategory === '全部'
+      || item.category === activeCategory
+      || item.eventType === activeCategory;
+    if (!categoryMatched) return false;
+
+    if (!searchQuery) return true;
+    const text = `${item.title} ${item.excerpt} ${item.source} ${item.category} ${item.eventType || ''}`.toLowerCase();
+    return text.includes(searchQuery.toLowerCase());
+  });
 
   const categories = status?.categories?.length
     ? ['全部', ...status.categories.map((item) => item.category).filter(Boolean)]
@@ -130,6 +141,23 @@ export function NewsPage() {
           />
         ))}
       </div>
+
+      {searchQuery && (
+        <div className="flex items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3">
+          <div className="text-sm text-text-secondary">
+            搜索“<span className="font-semibold text-text">{searchQuery}</span>”，匹配 {filteredNews.length} 条
+          </div>
+          <button
+            onClick={() => {
+              setSearchQuery('');
+              window.history.replaceState(null, '', '/news');
+            }}
+            className="px-3 py-1.5 border border-border text-text-secondary rounded-md text-xs font-medium hover:border-primary hover:text-primary transition-fast"
+          >
+            清除搜索
+          </button>
+        </div>
+      )}
 
       {/* 新闻列表 */}
       {loading ? (
