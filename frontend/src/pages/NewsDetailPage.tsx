@@ -212,7 +212,7 @@ export function NewsDetailPage() {
           </div>
         )}
 
-        {/* 底部再来一次 CTA 与质量信息 */}
+        {/* 质量信息 */}
         <div className="mt-6 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-text-muted flex items-center gap-3">
             {typeof news.qualityScore === 'number' && news.qualityScore > 0 && (
@@ -222,19 +222,6 @@ export function NewsDetailPage() {
               <span>相关 {Math.round(news.relevanceScore)}</span>
             )}
           </div>
-          {showOriginal && (
-            <a
-              href={news.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary-dark font-semibold transition-fast"
-            >
-              查看原文
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </a>
-          )}
         </div>
       </article>
     </div>

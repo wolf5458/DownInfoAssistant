@@ -1254,6 +1254,9 @@ def deposit_knowledge_candidates(records: List[Dict]) -> int:
       3. 标题命中专业知识标记（标准号 / 工艺 / 检测 / 标准 / 政策）
       4. 标题不能命中价格行情关键词（"价格行情"、"行情"、"price of down"等）
     """
+    if os.getenv("ENABLE_AUTO_KNOWLEDGE_DEPOSIT", "").lower() not in {"1", "true", "yes"}:
+        return 0
+
     deposited = 0
     for record in records:
         if record.get("relevance_score", 0) < 60:

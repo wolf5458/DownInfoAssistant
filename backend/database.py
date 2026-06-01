@@ -594,13 +594,13 @@ def get_knowledge(category: str = None, limit: int = 100) -> List[Dict]:
             cursor.execute("""
                 SELECT * FROM knowledge
                 WHERE category = ?
-                ORDER BY updated_at DESC
+                ORDER BY id ASC
                 LIMIT ?
             """, (category, limit))
         else:
             cursor.execute("""
                 SELECT * FROM knowledge
-                ORDER BY updated_at DESC
+                ORDER BY id ASC
                 LIMIT ?
             """, (limit,))
         rows = cursor.fetchall()

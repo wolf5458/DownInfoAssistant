@@ -1135,7 +1135,7 @@ def _get_rule_based_advices():
 @app.get("/api/knowledge")
 async def get_knowledge(
     category: Optional[str] = Query(default=None, description="知识分类"),
-    limit: int = Query(default=20, ge=1, le=100)
+    limit: int = Query(default=7, ge=1, le=100)
 ):
     """获取专业知识（从 SQLite 数据库）"""
     # 从数据库获取

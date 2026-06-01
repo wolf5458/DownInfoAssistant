@@ -43,7 +43,7 @@ export function KnowledgePage() {
     async function loadKnowledge() {
       setLoading(true);
       try {
-        const items = await knowledgeApi.getList({ limit: 100 });
+        const items = await knowledgeApi.getList({ limit: 7 });
         setKnowledge(items);
       } catch (error) {
         console.error('加载知识数据失败:', error);
