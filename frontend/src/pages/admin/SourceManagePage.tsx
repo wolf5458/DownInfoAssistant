@@ -15,6 +15,19 @@ interface Source {
   collect_method?: string;
   authority?: number;
   notes?: string;
+  success_count?: number;
+  failure_count?: number;
+  last_error?: string | null;
+  last_success_at?: string | null;
+  disabled_reason?: string | null;
+  discovery_task?: {
+    id: number;
+    status: string;
+    attempts: number;
+    last_error?: string | null;
+    article_id?: number | null;
+    updated_at?: string;
+  } | null;
   last_crawled: string | null;
   created_at: string;
 }
@@ -157,6 +170,38 @@ export function SourceManagePage() {
     }
   };
 
+  const enqueueSourceTask = async (source: Source) => {
+    setBusySourceIds((prev) => new Set(prev).add(source.id));
+    setActionStatus(`正在为「${source.name}」生成公众号发现任务...`);
+    try {
+      const res = await fetch(`/api/admin/wechat/source-tasks/${source.id}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
+        },
+      });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || '生成发现任务失败');
+      }
+      const data = await res.json();
+      setActionStatus(
+        `「${data.sourceName || source.name}」发现任务已就绪：新增 ${data.inserted || 0}，重新激活 ${data.reactivated || 0}，已存在 ${data.skipped || 0}。`
+      );
+      loadSources();
+    } catch (e) {
+      setActionStatus(e instanceof Error ? e.message : '生成发现任务失败');
+    } finally {
+      setBusySourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(source.id);
+        return next;
+      });
+      setTimeout(() => setActionStatus(null), 5000);
+    }
+  };
+
   const deleteSource = async (id: number) => {
     if (!confirm('确定要删除此信息源？')) return;
     setBusySourceIds((prev) => new Set(prev).add(id));
@@ -196,6 +241,23 @@ export function SourceManagePage() {
     pending: '待审核',
     paused: '已暂停',
     rejected: '已拒绝',
+  };
+
+  const collectMethodLabels: Record<string, string> = {
+    html: '网页抓取',
+    rss: 'RSS',
+    api: '接口',
+    manual_url: '公众号 URL/发现',
+    sogou_search: '公开搜索',
+    derived: '反向沉淀',
+  };
+
+  const taskStatusLabels: Record<string, string> = {
+    pending: '待处理',
+    running: '处理中',
+    done: '已完成',
+    failed: '失败',
+    needs_url: '需补 URL',
   };
 
   const visibleSources = typeFilter === 'all'
@@ -281,10 +343,10 @@ export function SourceManagePage() {
         <section className="bg-primary/5 rounded-lg border border-primary/20 p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="font-heading font-semibold text-text">微信公众号源需要文章 URL 激活</h3>
+              <h3 className="font-heading font-semibold text-text">微信公众号源需要发现任务或文章 URL 激活</h3>
               <p className="text-sm text-text-secondary mt-1">
                 当前公众号源已进入管理库，但微信平台不能像普通网站栏目一样直接遍历抓取。
-                先通过“数据采集”页粘贴公众号文章链接，系统提取正文后会反向更新公众号质量分和内容数。
+                可在本页为单个公众号生成发现任务，也可到“数据采集”页粘贴公众号文章链接；系统入库后会反向更新公众号质量分和内容数。
               </p>
             </div>
             <a
@@ -346,10 +408,10 @@ export function SourceManagePage() {
                       </span>
                       <span className="text-xs text-text-muted">{source.category}</span>
                       {source.source_type && (
-                        <span className="text-xs text-text-muted">{source.source_type}</span>
+                        <span className="text-xs text-text-muted">{source.source_type === 'wechat' ? '公众号' : '网站'}</span>
                       )}
                       {source.collect_method && (
-                        <span className="text-xs text-text-muted">{source.collect_method}</span>
+                        <span className="text-xs text-text-muted">{collectMethodLabels[source.collect_method] || source.collect_method}</span>
                       )}
                     </div>
                     <h4 className="font-medium text-text truncate">{source.name}</h4>
@@ -366,7 +428,23 @@ export function SourceManagePage() {
                       <span>质量: {source.quality_score.toFixed(0)}</span>
                       <span>相关性: {source.relevance_score.toFixed(0)}</span>
                       <span>入库文章: {source.content_count}</span>
+                      {source.last_crawled && <span>最近入库: {source.last_crawled.slice(0, 16)}</span>}
                     </div>
+                    {source.source_type === 'wechat' && (
+                      <div className="mt-3 rounded-md border border-border bg-bg px-3 py-2 text-xs text-text-secondary">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                          <span>发现任务: {taskStatusLabels[source.discovery_task?.status || ''] || '未生成'}</span>
+                          <span>成功轮次: {source.success_count || 0}</span>
+                          <span>失败轮次: {source.failure_count || 0}</span>
+                          {source.discovery_task?.updated_at && <span>任务更新: {source.discovery_task.updated_at.slice(0, 16)}</span>}
+                        </div>
+                        {(source.discovery_task?.last_error || source.last_error || source.disabled_reason) && (
+                          <div className="mt-1 text-text-muted line-clamp-2">
+                            当前说明: {source.discovery_task?.last_error || source.last_error || source.disabled_reason}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {source.notes && (
                       <p className="text-xs text-text-muted mt-2 line-clamp-2">{source.notes}</p>
                     )}
@@ -374,11 +452,20 @@ export function SourceManagePage() {
 
                   <div className="flex gap-2 flex-shrink-0">
                     {source.source_type === 'wechat' && (
-                      <a
-                        href="/admin/collect"
+                      <button
+                        onClick={() => enqueueSourceTask(source)}
+                        disabled={busySourceIds.has(source.id)}
                         className="px-3 py-1.5 border border-primary text-primary rounded text-xs font-medium hover:bg-primary/5 transition-fast"
                       >
-                        接入文章
+                        {busySourceIds.has(source.id) ? '处理中...' : '生成发现任务'}
+                      </button>
+                    )}
+                    {source.source_type === 'wechat' && (
+                      <a
+                        href="/admin/collect"
+                        className="px-3 py-1.5 bg-primary text-white rounded text-xs font-medium hover:bg-primary-dark transition-fast"
+                      >
+                        处理队列
                       </a>
                     )}
                     {source.status === 'pending' && (

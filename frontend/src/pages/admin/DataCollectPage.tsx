@@ -22,6 +22,19 @@ interface QueueItem {
   created_at: string;
 }
 
+const queueStatusLabels: Record<string, string> = {
+  pending: '待处理',
+  running: '处理中',
+  done: '已完成',
+  failed: '失败',
+  needs_url: '需补 URL',
+};
+
+const taskTypeLabels: Record<string, string> = {
+  article: '文章入库',
+  source_discovery: '发现文章',
+};
+
 function handleUnauthorized(res: Response) {
   if (res.status !== 401) return false;
   localStorage.removeItem('admin_token');
@@ -151,8 +164,8 @@ export function DataCollectPage() {
       const failed = data.failed || 0;
       setWechatResult(
         processed === 0
-          ? '当前没有待处理的微信文章 URL。先粘贴 mp.weixin.qq.com 文章链接，或生成公众号发现任务。'
-          : `处理 ${processed} 条，成功 ${success} 条，失败 ${failed} 条`
+          ? '当前没有待处理的微信文章 URL 或公众号发现任务。'
+          : `处理 ${processed} 条，成功 ${success} 条，失败 ${failed} 条。发现任务会先公开搜索近期文章；如显示“需补 URL”，说明公开搜索没有找到近期文章。`
       );
       loadWechatQueue();
     } catch (e) {
@@ -173,7 +186,7 @@ export function DataCollectPage() {
       });
       if (handleUnauthorized(res)) return;
       const data = await res.json();
-      setWechatResult(`已生成 ${data.inserted || 0} 个公众号文章发现任务，已存在 ${data.skipped || 0} 个`);
+      setWechatResult(`已生成 ${data.inserted || 0} 个公众号文章发现任务，重新激活 ${data.reactivated || 0} 个，已存在 ${data.skipped || 0} 个。下一步点击“发现并入库微信文章”。`);
       loadWechatQueue();
     } catch (e) {
       setWechatResult('生成公众号任务失败');
@@ -185,7 +198,7 @@ export function DataCollectPage() {
     { id: 'cfd', name: '中国羽绒信息网', description: '中国羽绒工业协会官网' },
     { id: 'downmall', name: '唐贸羽绒城', description: '唐贸羽绒城价格数据' },
     { id: 'news', name: '行业信息流', description: '行业网站/RSS/TrendRadar 信息采集' },
-    { id: 'wechat', name: '微信文章队列', description: '处理已加入队列的公众号文章 URL' },
+    { id: 'wechat', name: '微信发现/入库', description: '公开搜索公众号近期文章，并处理已加入队列的 URL' },
   ];
 
   return (
@@ -247,7 +260,7 @@ export function DataCollectPage() {
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="font-heading font-semibold text-text">微信公众号文章接入</h2>
-            <p className="text-sm text-text-muted mt-1">粘贴公众号文章 URL，系统会通过 NewsCrawler 提取正文并反向沉淀公众号源</p>
+            <p className="text-sm text-text-muted mt-1">先从公众号源发现文章 URL，再把文章入库；公开搜索找不到时，需要粘贴 mp.weixin.qq.com 原文链接。</p>
           </div>
           <button
             onClick={() => loadWechatQueue(true)}
@@ -255,6 +268,12 @@ export function DataCollectPage() {
           >
             刷新队列
           </button>
+        </div>
+
+        <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-text-secondary">
+          <div className="font-semibold text-text mb-1">当前微信采集链路</div>
+          <div>信息源管理中的公众号源 → 生成发现任务 → 公开搜索近期文章 URL → 入库微信文章 → 反向更新公众号质量和文章数。</div>
+          <div className="mt-1 text-text-muted">限制：未接入微信登录或第三方公众号接口时，金绒 golddown、羽绒金网/金旺等公众号若未被公开搜索及时索引，需要人工粘贴文章 URL。</div>
         </div>
 
         <div className="grid lg:grid-cols-[1fr_260px] gap-3">
@@ -283,13 +302,13 @@ export function DataCollectPage() {
               disabled={collecting}
               className="w-full px-4 py-2 bg-primary/10 text-primary rounded-md text-sm font-medium hover:bg-primary/20 transition-fast disabled:opacity-50"
             >
-              {collecting ? '处理中...' : '入库微信文章'}
+              {collecting ? '处理中...' : '发现并入库微信文章'}
             </button>
             <button
               onClick={enqueueWechatSourceTasks}
               className="w-full px-4 py-2 border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
             >
-              生成公众号发现任务
+              从公众号源生成发现任务
             </button>
           </div>
         </div>
@@ -310,17 +329,21 @@ export function DataCollectPage() {
 
         {wechatQueue.length > 0 && (
           <div className="mt-4 border border-border rounded-lg overflow-hidden">
-            <div className="grid grid-cols-[80px_90px_1fr_90px_90px] gap-3 px-3 py-2 bg-bg text-xs font-semibold text-text-muted">
+            <div className="grid grid-cols-[90px_90px_120px_1fr_70px_70px] gap-3 px-3 py-2 bg-bg text-xs font-semibold text-text-muted">
               <span>状态</span>
               <span>类型</span>
-              <span>链接 / 说明</span>
+              <span>来源</span>
+              <span>链接 / 当前卡点</span>
               <span>尝试</span>
               <span>文章</span>
             </div>
             {wechatQueue.map((item) => (
-              <div key={item.id} className="grid grid-cols-[80px_90px_1fr_90px_90px] gap-3 px-3 py-2 border-t border-border text-xs items-center">
-                <span className="text-text-secondary">{item.status}</span>
-                <span className="text-text-muted">{item.task_type || 'article'}</span>
+              <div key={item.id} className="grid grid-cols-[90px_90px_120px_1fr_70px_70px] gap-3 px-3 py-2 border-t border-border text-xs items-center">
+                <span className="font-medium text-text-secondary">{queueStatusLabels[item.status] || item.status}</span>
+                <span className="text-text-muted">{taskTypeLabels[item.task_type || 'article'] || item.task_type || '文章入库'}</span>
+                <span className="truncate text-text-secondary" title={item.source_name || item.url.replace('wechat-search://', '')}>
+                  {item.source_name || item.url.replace('wechat-search://', '') || '-'}
+                </span>
                 <span className="truncate text-primary" title={item.last_error || item.url}>
                   {item.last_error || item.url}
                 </span>

@@ -15,7 +15,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from database import (
@@ -95,12 +95,119 @@ def enqueue_wechat_source_discovery_tasks(limit: int = 20) -> Dict:
             LIMIT ?
         """, (limit,))
         for row in cursor.fetchall():
-            name = row["name"]
+            name = row["name"].replace("微信公众号-", "", 1)
             urls.append(f"wechat-search://{name}")
             names.append(name)
 
     result = enqueue_news_urls(urls, platform="wechat", source_name=None, priority=5, task_type="source_discovery")
     return {**result, "sources": names}
+
+
+def _source_name_from_discovery_url(url: str, fallback: Optional[str] = None) -> str:
+    raw = (url or "").replace("wechat-search://", "", 1).strip()
+    raw = raw.replace("微信公众号-", "", 1).strip()
+    return raw or (fallback or "").strip()
+
+
+def _discover_wechat_article_urls(source_name: str, max_articles: int = 5, max_age_days: int = 14) -> Dict:
+    """Use public Sogou Weixin search to turn an account source into recent article URLs."""
+    from information_collector import (
+        _clean_text,
+        _content_hash_for_item,
+        _summarize,
+        canonicalize_url,
+        classify_event,
+        read_wechat_search_items,
+        score_article,
+    )
+
+    queries = [
+        source_name,
+        f"{source_name} 羽绒",
+        f"{source_name} {datetime.now().year}",
+    ]
+    items = read_wechat_search_items(queries, max_per_query=max_articles)
+    cutoff = datetime.now().date() - timedelta(days=max_age_days)
+    source_key = source_name.lower()
+    candidates = []
+    stale_candidates = []
+
+    for item in items:
+        item_source = str(item.get("source") or "").replace("微信公众号-", "")
+        title = str(item.get("title") or "")
+        source_matched = source_key in item_source.lower() or source_key in title.lower()
+        if not source_matched:
+            continue
+        published_raw = str(item.get("published_at") or "")
+        try:
+            published = datetime.strptime(published_raw[:10], "%Y-%m-%d").date()
+        except Exception:
+            published = None
+        if published and published >= cutoff:
+            candidates.append(item)
+        else:
+            stale_candidates.append(item)
+
+    inserted_articles = 0
+    skipped_articles = 0
+    rejected_articles = 0
+    urls = []
+    for item in candidates[:max_articles]:
+        title = _clean_text(item.get("title", ""))
+        if not title:
+            continue
+        item["title"] = title
+        item["summary"] = _clean_text(item.get("summary", ""))
+        item["url"] = canonicalize_url(item.get("url", ""))
+        urls.append(item.get("url"))
+        score = score_article(item)
+        if score["relevance_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_RELEVANCE", "45")):
+            rejected_articles += 1
+            continue
+        if score["quality_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_QUALITY", "55")):
+            rejected_articles += 1
+            continue
+        event = classify_event(item, score)
+        summary = _summarize(item)
+        record = {
+            "title": title,
+            "excerpt": summary["excerpt"],
+            "content": item.get("summary") or title,
+            "category": event["category"],
+            "source": item.get("source", f"微信公众号-{source_name}"),
+            "source_url": item.get("url", ""),
+            "tags": json.dumps(score["matched_keywords"][:4], ensure_ascii=False),
+            "published_at": item.get("published_at") or datetime.now().strftime("%Y-%m-%d"),
+            "relevance_score": score["relevance_score"],
+            "quality_score": score["quality_score"],
+            "impact_direction": event["impact_direction"],
+            "impact_intensity": event["impact_intensity"],
+            "impact_targets": json.dumps(event["impact_targets"], ensure_ascii=False),
+            "event_type": event["event_type"],
+            "score_detail": json.dumps(score, ensure_ascii=False),
+            "content_hash": _content_hash_for_item(
+                title,
+                item.get("url", ""),
+                item.get("source", ""),
+                item.get("published_at", ""),
+            ),
+        }
+        if insert_news(record):
+            inserted_articles += 1
+        else:
+            skipped_articles += 1
+
+    return {
+        "sourceName": source_name,
+        "matched": len(candidates),
+        "staleMatched": len(stale_candidates),
+        "latestMatchedAt": (candidates or stale_candidates or [{}])[0].get("published_at"),
+        "urls": urls[:max_articles],
+        "maxAgeDays": max_age_days,
+        "inserted": inserted_articles,
+        "skipped": skipped_articles,
+        "rejected": rejected_articles,
+    }
 
 
 def _flatten_texts(result: Dict) -> str:
@@ -408,15 +515,50 @@ def process_wechat_queue(limit: int = 10, include_discovery_tasks: bool = False)
     for row in rows:
         queue_id = row["id"]
         if row.get("task_type") == "source_discovery" or str(row.get("url", "")).startswith("wechat-search://"):
-            update_news_url_queue_item(
-                queue_id,
-                status="needs_url",
-                attempts=(row.get("attempts") or 0) + 1,
-                last_error="这是公众号文章发现任务：请在微信搜一搜中找到该公众号近期文章 URL，粘贴到上方文章 URL 队列。",
-            )
-            stats["failed"] += 1
+            source_name = _source_name_from_discovery_url(row.get("url", ""), row.get("source_name"))
+            try:
+                result = _discover_wechat_article_urls(
+                    source_name,
+                    max_articles=int(os.getenv("NEWS_WECHAT_DISCOVERY_LIMIT", "5")),
+                    max_age_days=int(os.getenv("NEWS_WECHAT_DISCOVERY_MAX_AGE_DAYS", "14")),
+                )
+                if result.get("inserted") or result.get("skipped"):
+                    update_news_url_queue_item(
+                        queue_id,
+                        status="done",
+                        attempts=(row.get("attempts") or 0) + 1,
+                        last_error=(
+                            f"公开搜索发现近 {result['maxAgeDays']} 天文章 {result['matched']} 条，"
+                            f"新增入库 {result.get('inserted', 0)} 条，已存在 {result.get('skipped', 0)} 条，"
+                            f"低相关过滤 {result.get('rejected', 0)} 条。"
+                        ),
+                    )
+                    stats["success"] += 1
+                    stats["items"].append({"id": queue_id, "status": "done", "type": "source_discovery", **result})
+                else:
+                    message = (
+                        f"公开搜索未发现 {source_name} 近 {result['maxAgeDays']} 天文章。"
+                        f"最接近结果日期：{result.get('latestMatchedAt') or '无'}。"
+                        "请粘贴 mp.weixin.qq.com 文章 URL，或接入微信登录/第三方接口。"
+                    )
+                    update_news_url_queue_item(
+                        queue_id,
+                        status="needs_url",
+                        attempts=(row.get("attempts") or 0) + 1,
+                        last_error=message,
+                    )
+                    stats["failed"] += 1
+                    stats["items"].append({"id": queue_id, "status": "needs_url", "type": "source_discovery", "error": message})
+            except Exception as exc:
+                update_news_url_queue_item(
+                    queue_id,
+                    status="failed",
+                    attempts=(row.get("attempts") or 0) + 1,
+                    last_error=str(exc)[:500],
+                )
+                stats["failed"] += 1
+                stats["items"].append({"id": queue_id, "status": "failed", "type": "source_discovery", "error": str(exc)})
             stats["processed"] += 1
-            stats["items"].append({"id": queue_id, "status": "needs_url", "error": "需要先补充公众号文章 URL"})
             continue
 
         update_news_url_queue_item(queue_id, status="running", attempts=(row.get("attempts") or 0) + 1)

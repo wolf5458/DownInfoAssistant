@@ -62,6 +62,7 @@ WECHAT_SEED_SOURCES = [
     {"name": "金绒golddown", "url": "wechat://金绒golddown", "category": "微信公众号-检测标准", "source_type": "wechat", "authority": 84, "collect_method": "manual_url", "notes": "公开搜索中出现多篇新国标解读内容。"},
     {"name": "唐贸羽绒城", "url": "wechat://唐贸羽绒城", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "行情和价格类公众号，适合补充市场端信号。"},
     {"name": "羽绒金网", "url": "wechat://羽绒金网", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "行情和行业文章公众号，需通过公开搜索和文章 URL 持续验证质量。"},
+    {"name": "羽绒金旺", "url": "wechat://羽绒金旺", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "用户重点关注的高质量公众号源；需通过公开搜索、文章 URL 或合规第三方接口持续追踪。"},
     {"name": "为华检测", "url": "wechat://为华检测", "category": "微信公众号-检测标准", "source_type": "wechat", "authority": 80, "collect_method": "manual_url", "notes": "检测、标准、国标解读类内容来源。"},
     {"name": "服装供应链管理", "url": "wechat://服装供应链管理", "category": "微信公众号-供应链", "source_type": "wechat", "authority": 74, "collect_method": "manual_url", "notes": "下游服装供应链视角，作为行业需求端补充。"},
 ]
@@ -276,6 +277,10 @@ def sync_source_metrics_from_news() -> int:
         for row in rows:
             raw_source = row["source"]
             target = raw_source if raw_source in source_names else None
+            if not target and raw_source.startswith("微信公众号-"):
+                stripped_source = raw_source.replace("微信公众号-", "", 1)
+                if stripped_source in source_names:
+                    target = stripped_source
             if not target and "中国羽绒信息网" in raw_source:
                 target = "中国羽绒信息网"
             if not target:

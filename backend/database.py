@@ -416,6 +416,26 @@ def insert_news(data: Dict) -> int:
     with get_connection() as conn:
         cursor = conn.cursor()
         try:
+            content_hash = data.get('content_hash')
+            if content_hash:
+                cursor.execute("SELECT id FROM news WHERE content_hash = ? LIMIT 1", (content_hash,))
+                if cursor.fetchone():
+                    return 0
+
+            cursor.execute("""
+                SELECT id FROM news
+                WHERE title = ?
+                  AND COALESCE(source, '') = COALESCE(?, '')
+                  AND COALESCE(published_at, '') = COALESCE(?, '')
+                LIMIT 1
+            """, (
+                data['title'],
+                data.get('source'),
+                data.get('published_at'),
+            ))
+            if cursor.fetchone():
+                return 0
+
             cursor.execute("""
                 INSERT INTO news (
                     title, excerpt, content, category, source, source_url, tags, published_at,
@@ -504,6 +524,7 @@ def enqueue_news_urls(
     """批量加入外部文章 URL 队列。"""
     inserted = 0
     skipped = 0
+    reactivated = 0
     with get_connection() as conn:
         cursor = conn.cursor()
         for url in urls:
@@ -526,9 +547,24 @@ def enqueue_news_urls(
             if cursor.rowcount:
                 inserted += 1
             else:
-                skipped += 1
+                if task_type == "source_discovery":
+                    cursor.execute("""
+                        UPDATE news_url_queue
+                        SET status = 'pending',
+                            last_error = NULL,
+                            updated_at = ?
+                        WHERE url = ?
+                          AND task_type = 'source_discovery'
+                          AND status IN ('needs_url', 'failed', 'done')
+                    """, (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), clean_url))
+                    if cursor.rowcount:
+                        reactivated += 1
+                    else:
+                        skipped += 1
+                else:
+                    skipped += 1
         conn.commit()
-    return {"inserted": inserted, "skipped": skipped}
+    return {"inserted": inserted, "skipped": skipped, "reactivated": reactivated}
 
 
 def get_news_url_queue(status: str = None, limit: int = 50) -> List[Dict]:

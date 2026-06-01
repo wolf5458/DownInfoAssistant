@@ -1215,6 +1215,40 @@ async def list_sources(
         else:
             sources = get_all_sources()
 
+        source_names = []
+        source_task_urls = set()
+        for source in sources:
+            if source.get("source_type") != "wechat" or not source.get("name"):
+                continue
+            raw_name = source.get("name") or ""
+            normalized = raw_name.replace("微信公众号-", "", 1)
+            source_names.append(normalized)
+            source_task_urls.add(f"wechat-search://{normalized}")
+            source_task_urls.add(f"wechat-search://{raw_name}")
+        if source_names:
+            urls = list(source_task_urls)
+            placeholders = ",".join("?" for _ in urls)
+            with get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(f"""
+                    SELECT *
+                    FROM news_url_queue
+                    WHERE task_type = 'source_discovery'
+                      AND url IN ({placeholders})
+                    ORDER BY updated_at DESC, id DESC
+                """, urls)
+                latest_tasks = {}
+                for row in cursor.fetchall():
+                    item = dict(row)
+                    source_name = item["url"].replace("wechat-search://", "", 1).replace("微信公众号-", "", 1)
+                    latest_tasks.setdefault(source_name, item)
+
+            for source in sources:
+                if source.get("source_type") != "wechat":
+                    continue
+                source_name = (source.get("name") or "").replace("微信公众号-", "", 1)
+                source["discovery_task"] = latest_tasks.get(source_name)
+
         return {
             "total": len(sources),
             "sources": sources
@@ -1470,7 +1504,7 @@ async def admin_collect_data(
         # 3. 微信 URL 队列处理
         if src in {"wechat", "all"}:
             from newscrawler_adapter import process_wechat_queue
-            result = process_wechat_queue(limit=10)
+            result = process_wechat_queue(limit=10, include_discovery_tasks=True)
             results.append(f"微信队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条")
 
         if not sources or src in {"news", "wechat", "all"}:
@@ -1560,11 +1594,11 @@ async def admin_process_wechat_queue(
     limit: int = Query(default=10, ge=1, le=50),
     authorization: Optional[str] = Header(None)
 ):
-    """处理微信文章 URL 队列。"""
+    """处理微信文章 URL 队列；公众号发现任务会先尝试公开搜索近期文章 URL。"""
     verify_admin_token(authorization)
     try:
         from newscrawler_adapter import process_wechat_queue
-        return process_wechat_queue(limit=limit)
+        return process_wechat_queue(limit=limit, include_discovery_tasks=True)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"处理微信队列失败: {e}")
 
@@ -1579,6 +1613,40 @@ async def admin_enqueue_wechat_source_tasks(
     try:
         from newscrawler_adapter import enqueue_wechat_source_discovery_tasks
         return enqueue_wechat_source_discovery_tasks(limit=limit)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成公众号发现任务失败: {e}")
+
+
+@app.post("/api/admin/wechat/source-tasks/{source_id}")
+async def admin_enqueue_one_wechat_source_task(
+    source_id: int,
+    authorization: Optional[str] = Header(None)
+):
+    """把指定公众号源转成文章发现任务。"""
+    verify_admin_token(authorization)
+    try:
+        from newscrawler_adapter import enqueue_news_urls
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM news_sources WHERE id = ?", (source_id,))
+            source = cursor.fetchone()
+            if not source:
+                raise HTTPException(status_code=404, detail="信息源不存在")
+            source = dict(source)
+            if source.get("source_type") != "wechat":
+                raise HTTPException(status_code=400, detail="只有公众号源可以生成发现任务")
+            name = (source.get("name") or "").replace("微信公众号-", "", 1)
+            if not name:
+                raise HTTPException(status_code=400, detail="公众号名为空")
+        result = enqueue_news_urls(
+            [f"wechat-search://{name}"],
+            platform="wechat",
+            priority=20,
+            task_type="source_discovery",
+        )
+        return {"status": "success", "sourceName": name, **result}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"生成公众号发现任务失败: {e}")
 
