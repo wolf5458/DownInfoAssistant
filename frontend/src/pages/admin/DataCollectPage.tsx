@@ -389,16 +389,26 @@ export function DataCollectPage() {
               {savingWechatExporter ? '校验中...' : '保存并校验'}
             </button>
             <a
+              href={`${wechatExporterBaseUrl || 'https://down.mptext.top'}/dashboard/account`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
+            >
+              打开扫码登录页
+            </a>
+            <a
               href={`${wechatExporterBaseUrl || 'https://down.mptext.top'}/dashboard/api`}
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2 border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
             >
-              获取 AuthKey
+              查询 API 密钥
             </a>
           </div>
-          <div className="mt-2 text-xs text-text-muted">
-            获取页面需要微信扫码登录公众号/服务号后台；登录完成后复制 API 页面里的 AuthKey，粘贴到这里即可，系统会保存到本机 .env.local。
+          <div className="mt-2 grid gap-1 text-xs text-text-muted">
+            <div>1. 点“打开扫码登录页”，在新页面左下角点“登录公众号”，用微信扫码并在手机确认。</div>
+            <div>2. 登录成功后点“查询 API 密钥”，在 API 页点击“查询 API 密钥”，复制显示出来的 AuthKey。</div>
+            <div>3. 把 AuthKey 粘贴回这里并点“保存并校验”，系统会保存到本机 .env.local。</div>
           </div>
         </div>
 
