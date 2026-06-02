@@ -60,6 +60,9 @@ export function DataCollectPage() {
   const [wechatQueue, setWechatQueue] = useState<QueueItem[]>([]);
   const [wechatResult, setWechatResult] = useState<string | null>(null);
   const [wechatExporterStatus, setWechatExporterStatus] = useState<WechatExporterStatus | null>(null);
+  const [wechatExporterBaseUrl, setWechatExporterBaseUrl] = useState('https://down.mptext.top');
+  const [wechatExporterAuthKey, setWechatExporterAuthKey] = useState('');
+  const [savingWechatExporter, setSavingWechatExporter] = useState(false);
 
   useEffect(() => {
     loadWechatQueue();
@@ -86,6 +89,10 @@ export function DataCollectPage() {
       const data = await res.json();
       setCollectResult(data.message || '采集完成');
       setLastCollectTime(new Date().toLocaleString('zh-CN'));
+      if (!sources || sources === 'wechat' || sources === 'all') {
+        loadWechatQueue();
+        loadWechatExporterStatus();
+      }
 
       // 添加日志
       setLogs((prev) => [
@@ -141,6 +148,7 @@ export function DataCollectPage() {
       if (handleUnauthorized(res)) return;
       const data = await res.json();
       setWechatExporterStatus(data);
+      if (data.baseUrl) setWechatExporterBaseUrl(data.baseUrl);
     } catch (e) {
       setWechatExporterStatus({
         configured: false,
@@ -148,6 +156,37 @@ export function DataCollectPage() {
         baseUrl: '',
         message: '稳定通道状态检查失败',
       });
+    }
+  };
+
+  const saveWechatExporterConfig = async () => {
+    setSavingWechatExporter(true);
+    setWechatResult(null);
+    try {
+      const res = await fetch('/api/admin/wechat/exporter/config', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          baseUrl: wechatExporterBaseUrl,
+          authKey: wechatExporterAuthKey,
+        }),
+      });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || '保存稳定通道失败');
+      }
+      const data = await res.json();
+      setWechatExporterStatus(data);
+      setWechatExporterAuthKey('');
+      setWechatResult(data.ok ? '稳定通道已保存并校验可用。' : `稳定通道已保存，但校验未通过：${data.message}`);
+    } catch (e) {
+      setWechatResult(e instanceof Error ? e.message : '保存稳定通道失败');
+    } finally {
+      setSavingWechatExporter(false);
     }
   };
 
@@ -326,6 +365,42 @@ export function DataCollectPage() {
             )}
           </div>
         )}
+
+        <div className="mb-4 rounded-lg border border-border bg-bg px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              value={wechatExporterBaseUrl}
+              onChange={(e) => setWechatExporterBaseUrl(e.target.value)}
+              placeholder="wechat-article-exporter 服务地址"
+              className="min-w-64 flex-1 px-3 py-2 rounded-md border border-border bg-surface text-sm text-text focus:outline-none focus:border-primary"
+            />
+            <input
+              value={wechatExporterAuthKey}
+              onChange={(e) => setWechatExporterAuthKey(e.target.value)}
+              placeholder="粘贴 AuthKey"
+              type="password"
+              className="min-w-64 flex-1 px-3 py-2 rounded-md border border-border bg-surface text-sm text-text focus:outline-none focus:border-primary"
+            />
+            <button
+              onClick={saveWechatExporterConfig}
+              disabled={savingWechatExporter || !wechatExporterAuthKey.trim()}
+              className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50"
+            >
+              {savingWechatExporter ? '校验中...' : '保存并校验'}
+            </button>
+            <a
+              href={`${wechatExporterBaseUrl || 'https://down.mptext.top'}/dashboard/api`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
+            >
+              获取 AuthKey
+            </a>
+          </div>
+          <div className="mt-2 text-xs text-text-muted">
+            获取页面需要微信扫码登录公众号/服务号后台；登录完成后复制 API 页面里的 AuthKey，粘贴到这里即可，系统会保存到本机 .env.local。
+          </div>
+        </div>
 
         <div className="grid lg:grid-cols-[1fr_260px] gap-3">
           <textarea

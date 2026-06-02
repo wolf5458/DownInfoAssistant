@@ -151,6 +151,37 @@ class WechatUrlEnqueueRequest(BaseModel):
     priority: int = 20
 
 
+class WechatExporterConfigRequest(BaseModel):
+    authKey: str
+    baseUrl: Optional[str] = None
+
+
+def _upsert_env_local(values: Dict[str, str]) -> None:
+    """Persist admin-managed local env values without touching committed .env."""
+    env_path = _PROJECT_ROOT / ".env.local"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    keys = set(values.keys())
+    written = set()
+    next_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in line:
+            next_lines.append(line)
+            continue
+        key = line.split("=", 1)[0].strip()
+        if key in keys:
+            next_lines.append(f"{key}={values[key]}")
+            written.add(key)
+        else:
+            next_lines.append(line)
+    for key, value in values.items():
+        if key not in written:
+            next_lines.append(f"{key}={value}")
+    env_path.write_text("\n".join(next_lines).rstrip() + "\n", encoding="utf-8")
+    for key, value in values.items():
+        os.environ[key] = value
+
+
 # ============== 数据模型 (统一格式) ==============
 
 class UnifiedPriceEntry(BaseModel):
@@ -1503,9 +1534,13 @@ async def admin_collect_data(
 
         # 3. 微信 URL 队列处理
         if src in {"wechat", "all"}:
-            from newscrawler_adapter import process_wechat_queue
+            from newscrawler_adapter import enqueue_wechat_source_discovery_tasks, process_wechat_queue
+            task_result = enqueue_wechat_source_discovery_tasks(limit=30)
             result = process_wechat_queue(limit=10, include_discovery_tasks=True)
-            results.append(f"微信队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条")
+            results.append(
+                f"微信发现任务新增 {task_result.get('inserted', 0)} 条、重新激活 {task_result.get('reactivated', 0)} 条；"
+                f"队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条"
+            )
 
         if not sources or src in {"news", "wechat", "all"}:
             from source_discovery import sync_source_metrics_from_news
@@ -1598,6 +1633,32 @@ async def admin_wechat_exporter_status(authorization: Optional[str] = Header(Non
         return exporter_status()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"检查微信稳定通道失败: {e}")
+
+
+@app.post("/api/admin/wechat/exporter/config")
+async def admin_save_wechat_exporter_config(
+    payload: WechatExporterConfigRequest,
+    authorization: Optional[str] = Header(None)
+):
+    """保存 wechat-article-exporter AuthKey 到 .env.local，并立即校验。"""
+    verify_admin_token(authorization)
+    auth_key = (payload.authKey or "").strip()
+    if not auth_key:
+        raise HTTPException(status_code=400, detail="AuthKey 不能为空")
+    base_url = (payload.baseUrl or os.getenv("WECHAT_EXPORTER_BASE_URL") or "https://down.mptext.top").strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="服务地址必须以 http:// 或 https:// 开头")
+    try:
+        _upsert_env_local({
+            "WECHAT_EXPORTER_BASE_URL": base_url,
+            "WECHAT_EXPORTER_AUTH_KEY": auth_key,
+            "WECHAT_EXPORTER_PREFER": "1",
+            "WECHAT_EXPORTER_DOWNLOAD_CONTENT": os.getenv("WECHAT_EXPORTER_DOWNLOAD_CONTENT", "1"),
+        })
+        from wechat_exporter_client import exporter_status
+        return exporter_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存微信稳定通道失败: {e}")
 
 
 @app.post("/api/admin/wechat/process")

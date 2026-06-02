@@ -20,7 +20,7 @@ if str(BACKEND_DIR) not in sys.path:
 from ai_service import is_configured
 from database import get_connection, init_db
 from information_collector import age_days_for_hours, collect_fresh_information, dedupe_existing_news, rescore_existing_news
-from newscrawler_adapter import process_wechat_queue
+from newscrawler_adapter import enqueue_wechat_source_discovery_tasks, process_wechat_queue
 from source_discovery import maintain_source_health, seed_curated_sources, sync_source_metrics_from_news
 
 
@@ -134,7 +134,11 @@ def run_realtime_pipeline(hours: int = 48, use_ai: bool = None) -> Dict:
         min_relevance=float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "55")),
         min_quality=float(os.getenv("NEWS_FRESH_MIN_QUALITY", "60")),
     )
-    wechat_result = process_wechat_queue(limit=int(os.getenv("NEWS_WECHAT_QUEUE_LIMIT", "20")))
+    wechat_task_result = enqueue_wechat_source_discovery_tasks(limit=int(os.getenv("NEWS_WECHAT_SOURCE_TASK_LIMIT", "30")))
+    wechat_result = process_wechat_queue(
+        limit=int(os.getenv("NEWS_WECHAT_QUEUE_LIMIT", "20")),
+        include_discovery_tasks=True,
+    )
     deduped = dedupe_existing_news()
     rescored = rescore_existing_news(hours=hours)
     synced = sync_source_metrics_from_news()
@@ -152,6 +156,7 @@ def run_realtime_pipeline(hours: int = 48, use_ai: bool = None) -> Dict:
         "seedAdded": seed_added,
         "aiEnabled": ai_enabled,
         "inserted": len(collected),
+        "wechatTask": wechat_task_result,
         "wechat": wechat_result,
         "deduped": deduped,
         "rescored": rescored,
