@@ -11,10 +11,31 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 import os
+from pathlib import Path
 from typing import Dict, List, Optional
 from urllib.parse import urljoin
 
 import requests
+
+
+_ENV_LOADED = False
+
+
+def _load_local_env() -> None:
+    """Load project env files for CLI/cron runs that do not import api.server."""
+    global _ENV_LOADED
+    if _ENV_LOADED:
+        return
+    backend_dir = Path(__file__).resolve().parent
+    project_root = backend_dir.parent
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(project_root / ".env")
+        load_dotenv(project_root / ".env.local", override=True)
+        load_dotenv(backend_dir / ".env.local", override=True)
+    except Exception:
+        pass
+    _ENV_LOADED = True
 
 
 class WechatExporterUnavailable(RuntimeError):
@@ -29,6 +50,7 @@ class WechatExporterConfig:
 
 
 def get_exporter_config() -> Optional[WechatExporterConfig]:
+    _load_local_env()
     auth_key = os.getenv("WECHAT_EXPORTER_AUTH_KEY", "").strip()
     if not auth_key:
         return None
@@ -80,22 +102,24 @@ class WechatArticleExporterClient:
         return data.get("list") or []
 
     def find_best_account(self, source_name: str) -> Optional[Dict]:
-        normalized = source_name.replace("微信公众号-", "").strip().lower()
+        normalized = source_name.replace("微信公众号-", "").replace(" ", "").strip().lower()
         accounts = self.search_account(source_name, size=10)
         if not accounts:
             return None
 
         def score(account: Dict) -> int:
-            nickname = str(account.get("nickname") or "").lower()
-            alias = str(account.get("alias") or "").lower()
+            nickname = str(account.get("nickname") or "").replace(" ", "").lower()
+            alias = str(account.get("alias") or "").replace(" ", "").lower()
             if nickname == normalized:
                 return 100
-            if normalized in nickname or normalized in alias:
+            if alias == normalized:
+                return 95
+            if normalized and (normalized in nickname or normalized in alias):
                 return 80
             return 10
 
         best = max(accounts, key=score)
-        return best if score(best) >= 50 else accounts[0]
+        return best if score(best) >= 50 else None
 
     def list_articles(self, fakeid: str, begin: int = 0, size: int = 20, keyword: str = "") -> List[Dict]:
         data = self._request(

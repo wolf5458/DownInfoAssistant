@@ -16,7 +16,8 @@ from pathlib import Path
 import sys
 
 # Add paths for imports
-_BACKEND_DIR = Path(__file__).parent
+_API_DIR = Path(__file__).parent
+_BACKEND_DIR = _API_DIR.parent
 _PROJECT_ROOT = _BACKEND_DIR.parent
 sys.path.insert(0, str(_BACKEND_DIR))
 sys.path.insert(0, str(_PROJECT_ROOT))
@@ -26,6 +27,7 @@ try:
     from dotenv import load_dotenv
     load_dotenv(_PROJECT_ROOT / ".env")
     load_dotenv(_PROJECT_ROOT / ".env.local", override=True)
+    load_dotenv(_BACKEND_DIR / ".env.local", override=True)
 except ImportError:
     pass
 

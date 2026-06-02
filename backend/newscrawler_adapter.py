@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 
 from database import (
     enqueue_news_urls,
+    get_connection,
     get_news_url_queue,
     init_db,
     insert_news,
@@ -109,7 +110,7 @@ def _source_name_from_discovery_url(url: str, fallback: Optional[str] = None) ->
     return raw or (fallback or "").strip()
 
 
-def _insert_discovered_item(item: Dict, source_name: str, channel: str) -> bool:
+def _insert_discovered_item(item: Dict, source_name: str, channel: str) -> str:
     from information_collector import (
         _clean_text,
         _content_hash_for_item,
@@ -121,15 +122,15 @@ def _insert_discovered_item(item: Dict, source_name: str, channel: str) -> bool:
 
     title = _clean_text(item.get("title", ""))
     if not title:
-        return False
+        return "rejected"
     item["title"] = title
     item["summary"] = _clean_text(item.get("summary", ""))
     item["url"] = canonicalize_url(item.get("url", ""))
     score = score_article(item)
     if score["relevance_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_RELEVANCE", "45")):
-        return False
+        return "rejected"
     if score["quality_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_QUALITY", "55")):
-        return False
+        return "rejected"
 
     event = classify_event(item, score)
     summary = _summarize(item)
@@ -156,7 +157,31 @@ def _insert_discovered_item(item: Dict, source_name: str, channel: str) -> bool:
             item.get("published_at", ""),
         ),
     }
-    return bool(insert_news(record))
+    return "inserted" if insert_news(record) else "duplicate"
+
+
+def _is_discovered_duplicate(item: Dict) -> bool:
+    """Fast duplicate check before expensive full-text download."""
+    from information_collector import _clean_text, _content_hash_for_item, canonicalize_url
+
+    title = _clean_text(item.get("title", ""))
+    source = item.get("source", "")
+    published_at = item.get("published_at", "")
+    source_url = canonicalize_url(item.get("url", ""))
+    if not title:
+        return False
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        if source_url:
+            cursor.execute("SELECT id FROM news WHERE source_url = ? LIMIT 1", (source_url,))
+            if cursor.fetchone():
+                return True
+        cursor.execute("""
+            SELECT id FROM news
+            WHERE content_hash = ?
+            LIMIT 1
+        """, (_content_hash_for_item(title, source_url, source, published_at),))
+        return cursor.fetchone() is not None
 
 
 def _discover_wechat_articles_with_exporter(source_name: str, max_articles: int = 5, max_age_days: int = 14) -> Dict:
@@ -208,6 +233,9 @@ def _discover_wechat_articles_with_exporter(source_name: str, max_articles: int 
             rejected_articles += 1
             continue
         urls.append(item["url"])
+        if _is_discovered_duplicate(item):
+            skipped_articles += 1
+            continue
         if download_content:
             try:
                 content = client.download_text(item["url"])
@@ -217,11 +245,12 @@ def _discover_wechat_articles_with_exporter(source_name: str, max_articles: int 
             except Exception as exc:
                 item["content"] = item.get("summary") or item["title"]
                 item["download_error"] = str(exc)
-        before_insert = _insert_discovered_item(item, source_name, "wechat_article_exporter")
-        if before_insert:
+        insert_status = _insert_discovered_item(item, source_name, "wechat_article_exporter")
+        if insert_status == "inserted":
             inserted_articles += 1
+        elif insert_status == "duplicate":
+            skipped_articles += 1
         else:
-            # It may be duplicate or rejected by quality gates. Keep the UI honest.
             rejected_articles += 1
 
     return {
@@ -297,8 +326,11 @@ def _discover_wechat_article_urls(source_name: str, max_articles: int = 5, max_a
         item["summary"] = _clean_text(item.get("summary", ""))
         item["url"] = canonicalize_url(item.get("url", ""))
         urls.append(item.get("url"))
-        if _insert_discovered_item(item, source_name, "sogou_wechat_search"):
+        insert_status = _insert_discovered_item(item, source_name, "sogou_wechat_search")
+        if insert_status == "inserted":
             inserted_articles += 1
+        elif insert_status == "duplicate":
+            skipped_articles += 1
         else:
             rejected_articles += 1
 

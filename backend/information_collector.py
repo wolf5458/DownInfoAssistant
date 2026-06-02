@@ -348,13 +348,23 @@ def _content_hash(title: str, url: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _normalized_title_key(title: str) -> str:
+    title = unquote(_clean_text(title)).lower()
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", title)
+
+
 def _dedupe_key(title: str, url: str, source: str = "", published_at: str = "") -> str:
     canonical_url = canonicalize_url(url)
     parsed = urlparse(canonical_url)
-    title_key = _clean_text(title).lower()
+    title_key = _normalized_title_key(title)
     source_key = _clean_text(source).lower()
     date_key = (published_at or "")[:10]
-    if parsed.netloc.endswith("weixin.sogou.com") and parsed.path == "/link":
+    is_wechat_source = source_key.startswith("微信公众号-".lower())
+    is_wechat_url = (
+        parsed.netloc.endswith("weixin.sogou.com")
+        or parsed.netloc.endswith("mp.weixin.qq.com")
+    )
+    if (is_wechat_source or is_wechat_url) and title_key:
         return f"title:{title_key}|source:{source_key}|date:{date_key}"
     if canonical_url:
         return f"url:{canonical_url}"
@@ -955,7 +965,12 @@ def dedupe_existing_news() -> Dict[str, int]:
         cursor.execute("""
             SELECT id, title, source, source_url, published_at, quality_score, relevance_score
             FROM news
-            ORDER BY COALESCE(quality_score, 0) DESC,
+            ORDER BY CASE
+                        WHEN source_url LIKE 'https://mp.weixin.qq.com/%'
+                          OR source_url LIKE 'http://mp.weixin.qq.com/%'
+                        THEN 1 ELSE 0
+                     END DESC,
+                     COALESCE(quality_score, 0) DESC,
                      COALESCE(relevance_score, 0) DESC,
                      id ASC
         """)
