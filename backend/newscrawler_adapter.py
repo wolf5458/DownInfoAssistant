@@ -109,17 +109,154 @@ def _source_name_from_discovery_url(url: str, fallback: Optional[str] = None) ->
     return raw or (fallback or "").strip()
 
 
-def _discover_wechat_article_urls(source_name: str, max_articles: int = 5, max_age_days: int = 14) -> Dict:
-    """Use public Sogou Weixin search to turn an account source into recent article URLs."""
+def _insert_discovered_item(item: Dict, source_name: str, channel: str) -> bool:
     from information_collector import (
         _clean_text,
         _content_hash_for_item,
         _summarize,
         canonicalize_url,
         classify_event,
-        read_wechat_search_items,
         score_article,
     )
+
+    title = _clean_text(item.get("title", ""))
+    if not title:
+        return False
+    item["title"] = title
+    item["summary"] = _clean_text(item.get("summary", ""))
+    item["url"] = canonicalize_url(item.get("url", ""))
+    score = score_article(item)
+    if score["relevance_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_RELEVANCE", "45")):
+        return False
+    if score["quality_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_QUALITY", "55")):
+        return False
+
+    event = classify_event(item, score)
+    summary = _summarize(item)
+    record = {
+        "title": title,
+        "excerpt": summary["excerpt"],
+        "content": item.get("content") or item.get("summary") or title,
+        "category": event["category"],
+        "source": item.get("source", f"微信公众号-{source_name}"),
+        "source_url": item.get("url", ""),
+        "tags": json.dumps(score["matched_keywords"][:4], ensure_ascii=False),
+        "published_at": item.get("published_at") or datetime.now().strftime("%Y-%m-%d"),
+        "relevance_score": score["relevance_score"],
+        "quality_score": score["quality_score"],
+        "impact_direction": event["impact_direction"],
+        "impact_intensity": event["impact_intensity"],
+        "impact_targets": json.dumps(event["impact_targets"], ensure_ascii=False),
+        "event_type": event["event_type"],
+        "score_detail": json.dumps({**score, "adapter": channel}, ensure_ascii=False),
+        "content_hash": _content_hash_for_item(
+            title,
+            item.get("url", ""),
+            item.get("source", ""),
+            item.get("published_at", ""),
+        ),
+    }
+    return bool(insert_news(record))
+
+
+def _discover_wechat_articles_with_exporter(source_name: str, max_articles: int = 5, max_age_days: int = 14) -> Dict:
+    from wechat_exporter_client import (
+        WechatArticleExporterClient,
+        WechatExporterUnavailable,
+        get_exporter_config,
+        parse_exporter_article_date,
+    )
+
+    if not get_exporter_config():
+        raise WechatExporterUnavailable("未配置 WECHAT_EXPORTER_AUTH_KEY")
+
+    client = WechatArticleExporterClient()
+    account = client.find_best_account(source_name)
+    if not account:
+        raise WechatExporterUnavailable(f"稳定通道未搜索到公众号：{source_name}")
+
+    articles = client.list_articles(account["fakeid"], begin=0, size=20)
+    cutoff = datetime.now().date() - timedelta(days=max_age_days)
+    candidates = []
+    stale_candidates = []
+    for article in articles:
+        published_at = parse_exporter_article_date(article)
+        enriched = {
+            "title": article.get("title", ""),
+            "summary": article.get("digest", ""),
+            "source": f"微信公众号-{account.get('nickname') or source_name}",
+            "url": article.get("link", ""),
+            "published_at": published_at,
+            "authority": 86,
+        }
+        try:
+            published = datetime.strptime(published_at[:10], "%Y-%m-%d").date()
+        except Exception:
+            published = None
+        if published and published >= cutoff:
+            candidates.append(enriched)
+        else:
+            stale_candidates.append(enriched)
+
+    inserted_articles = 0
+    skipped_articles = 0
+    rejected_articles = 0
+    urls = []
+    download_content = os.getenv("WECHAT_EXPORTER_DOWNLOAD_CONTENT", "1") not in {"0", "false", "False"}
+    for item in candidates[:max_articles]:
+        if not item.get("url"):
+            rejected_articles += 1
+            continue
+        urls.append(item["url"])
+        if download_content:
+            try:
+                content = client.download_text(item["url"])
+                if content:
+                    item["content"] = content
+                    item["summary"] = item.get("summary") or content[:200]
+            except Exception as exc:
+                item["content"] = item.get("summary") or item["title"]
+                item["download_error"] = str(exc)
+        before_insert = _insert_discovered_item(item, source_name, "wechat_article_exporter")
+        if before_insert:
+            inserted_articles += 1
+        else:
+            # It may be duplicate or rejected by quality gates. Keep the UI honest.
+            rejected_articles += 1
+
+    return {
+        "sourceName": source_name,
+        "channel": "wechat_article_exporter",
+        "account": account.get("nickname"),
+        "fakeid": account.get("fakeid"),
+        "matched": len(candidates),
+        "staleMatched": len(stale_candidates),
+        "latestMatchedAt": (candidates or stale_candidates or [{}])[0].get("published_at"),
+        "urls": urls[:max_articles],
+        "maxAgeDays": max_age_days,
+        "inserted": inserted_articles,
+        "skipped": skipped_articles,
+        "rejected": rejected_articles,
+    }
+
+
+def _discover_wechat_article_urls(source_name: str, max_articles: int = 5, max_age_days: int = 14) -> Dict:
+    """Use public Sogou Weixin search to turn an account source into recent article URLs."""
+    from information_collector import (
+        _clean_text,
+        canonicalize_url,
+        read_wechat_search_items,
+    )
+
+    if os.getenv("WECHAT_EXPORTER_PREFER", "1") not in {"0", "false", "False"}:
+        try:
+            return _discover_wechat_articles_with_exporter(source_name, max_articles=max_articles, max_age_days=max_age_days)
+        except Exception as exc:
+            exporter_error = str(exc)
+        else:
+            exporter_error = ""
+    else:
+        exporter_error = ""
 
     queries = [
         source_name,
@@ -160,45 +297,15 @@ def _discover_wechat_article_urls(source_name: str, max_articles: int = 5, max_a
         item["summary"] = _clean_text(item.get("summary", ""))
         item["url"] = canonicalize_url(item.get("url", ""))
         urls.append(item.get("url"))
-        score = score_article(item)
-        if score["relevance_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_RELEVANCE", "45")):
-            rejected_articles += 1
-            continue
-        if score["quality_score"] < float(os.getenv("NEWS_WECHAT_DISCOVERY_MIN_QUALITY", "55")):
-            rejected_articles += 1
-            continue
-        event = classify_event(item, score)
-        summary = _summarize(item)
-        record = {
-            "title": title,
-            "excerpt": summary["excerpt"],
-            "content": item.get("summary") or title,
-            "category": event["category"],
-            "source": item.get("source", f"微信公众号-{source_name}"),
-            "source_url": item.get("url", ""),
-            "tags": json.dumps(score["matched_keywords"][:4], ensure_ascii=False),
-            "published_at": item.get("published_at") or datetime.now().strftime("%Y-%m-%d"),
-            "relevance_score": score["relevance_score"],
-            "quality_score": score["quality_score"],
-            "impact_direction": event["impact_direction"],
-            "impact_intensity": event["impact_intensity"],
-            "impact_targets": json.dumps(event["impact_targets"], ensure_ascii=False),
-            "event_type": event["event_type"],
-            "score_detail": json.dumps(score, ensure_ascii=False),
-            "content_hash": _content_hash_for_item(
-                title,
-                item.get("url", ""),
-                item.get("source", ""),
-                item.get("published_at", ""),
-            ),
-        }
-        if insert_news(record):
+        if _insert_discovered_item(item, source_name, "sogou_wechat_search"):
             inserted_articles += 1
         else:
-            skipped_articles += 1
+            rejected_articles += 1
 
     return {
         "sourceName": source_name,
+        "channel": "sogou_wechat_search",
+        "exporterError": exporter_error,
         "matched": len(candidates),
         "staleMatched": len(stale_candidates),
         "latestMatchedAt": (candidates or stale_candidates or [{}])[0].get("published_at"),
@@ -523,21 +630,24 @@ def process_wechat_queue(limit: int = 10, include_discovery_tasks: bool = False)
                     max_age_days=int(os.getenv("NEWS_WECHAT_DISCOVERY_MAX_AGE_DAYS", "14")),
                 )
                 if result.get("inserted") or result.get("skipped"):
+                    channel_label = "稳定登录通道" if result.get("channel") == "wechat_article_exporter" else "公开搜索"
                     update_news_url_queue_item(
                         queue_id,
                         status="done",
                         attempts=(row.get("attempts") or 0) + 1,
                         last_error=(
-                            f"公开搜索发现近 {result['maxAgeDays']} 天文章 {result['matched']} 条，"
+                            f"{channel_label}发现近 {result['maxAgeDays']} 天文章 {result['matched']} 条，"
                             f"新增入库 {result.get('inserted', 0)} 条，已存在 {result.get('skipped', 0)} 条，"
-                            f"低相关过滤 {result.get('rejected', 0)} 条。"
+                            f"低相关/重复过滤 {result.get('rejected', 0)} 条。"
                         ),
                     )
                     stats["success"] += 1
                     stats["items"].append({"id": queue_id, "status": "done", "type": "source_discovery", **result})
                 else:
+                    channel_label = "稳定登录通道" if result.get("channel") == "wechat_article_exporter" else "公开搜索"
+                    fallback = f"稳定通道不可用：{result.get('exporterError')}。" if result.get("exporterError") else ""
                     message = (
-                        f"公开搜索未发现 {source_name} 近 {result['maxAgeDays']} 天文章。"
+                        f"{fallback}{channel_label}未发现 {source_name} 近 {result['maxAgeDays']} 天文章。"
                         f"最接近结果日期：{result.get('latestMatchedAt') or '无'}。"
                         "请粘贴 mp.weixin.qq.com 文章 URL，或接入微信登录/第三方接口。"
                     )

@@ -22,6 +22,13 @@ interface QueueItem {
   created_at: string;
 }
 
+interface WechatExporterStatus {
+  configured: boolean;
+  ok: boolean;
+  baseUrl: string;
+  message: string;
+}
+
 const queueStatusLabels: Record<string, string> = {
   pending: '待处理',
   running: '处理中',
@@ -52,9 +59,11 @@ export function DataCollectPage() {
   const [wechatSourceName, setWechatSourceName] = useState('');
   const [wechatQueue, setWechatQueue] = useState<QueueItem[]>([]);
   const [wechatResult, setWechatResult] = useState<string | null>(null);
+  const [wechatExporterStatus, setWechatExporterStatus] = useState<WechatExporterStatus | null>(null);
 
   useEffect(() => {
     loadWechatQueue();
+    loadWechatExporterStatus();
   }, []);
 
   const runCollect = async (sources?: string) => {
@@ -122,6 +131,26 @@ export function DataCollectPage() {
     }
   };
 
+  const loadWechatExporterStatus = async () => {
+    try {
+      const res = await fetch('/api/admin/wechat/exporter/status', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
+        },
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      setWechatExporterStatus(data);
+    } catch (e) {
+      setWechatExporterStatus({
+        configured: false,
+        ok: false,
+        baseUrl: '',
+        message: '稳定通道状态检查失败',
+      });
+    }
+  };
+
   const enqueueWechatUrls = async () => {
     setWechatResult(null);
     try {
@@ -165,9 +194,10 @@ export function DataCollectPage() {
       setWechatResult(
         processed === 0
           ? '当前没有待处理的微信文章 URL 或公众号发现任务。'
-          : `处理 ${processed} 条，成功 ${success} 条，失败 ${failed} 条。发现任务会先公开搜索近期文章；如显示“需补 URL”，说明公开搜索没有找到近期文章。`
+          : `处理 ${processed} 条，成功 ${success} 条，失败 ${failed} 条。发现任务会优先使用 wechat-article-exporter 稳定通道；如显示“需补 URL”，说明稳定通道和公开搜索都没有拿到近期文章。`
       );
       loadWechatQueue();
+      loadWechatExporterStatus();
     } catch (e) {
       setWechatResult('处理微信队列失败');
     } finally {
@@ -198,7 +228,7 @@ export function DataCollectPage() {
     { id: 'cfd', name: '中国羽绒信息网', description: '中国羽绒工业协会官网' },
     { id: 'downmall', name: '唐贸羽绒城', description: '唐贸羽绒城价格数据' },
     { id: 'news', name: '行业信息流', description: '行业网站/RSS/TrendRadar 信息采集' },
-    { id: 'wechat', name: '微信发现/入库', description: '公开搜索公众号近期文章，并处理已加入队列的 URL' },
+    { id: 'wechat', name: '微信发现/入库', description: '稳定通道优先发现公众号近期文章，并处理已加入队列的 URL' },
   ];
 
   return (
@@ -260,10 +290,13 @@ export function DataCollectPage() {
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="font-heading font-semibold text-text">微信公众号文章接入</h2>
-            <p className="text-sm text-text-muted mt-1">先从公众号源发现文章 URL，再把文章入库；公开搜索找不到时，需要粘贴 mp.weixin.qq.com 原文链接。</p>
+            <p className="text-sm text-text-muted mt-1">先从公众号源发现文章 URL，再把文章入库；稳定通道不可用时会降级到公开搜索。</p>
           </div>
           <button
-            onClick={() => loadWechatQueue(true)}
+            onClick={() => {
+              loadWechatQueue(true);
+              loadWechatExporterStatus();
+            }}
             className="px-3 py-2 border border-border text-text-secondary rounded-md text-sm hover:border-primary hover:text-primary transition-fast"
           >
             刷新队列
@@ -272,9 +305,27 @@ export function DataCollectPage() {
 
         <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-text-secondary">
           <div className="font-semibold text-text mb-1">当前微信采集链路</div>
-          <div>信息源管理中的公众号源 → 生成发现任务 → 公开搜索近期文章 URL → 入库微信文章 → 反向更新公众号质量和文章数。</div>
-          <div className="mt-1 text-text-muted">限制：未接入微信登录或第三方公众号接口时，金绒 golddown、羽绒金网/金旺等公众号若未被公开搜索及时索引，需要人工粘贴文章 URL。</div>
+          <div>信息源管理中的公众号源 → 生成发现任务 → wechat-article-exporter 登录态文章列表 → 下载正文入库 → 反向更新公众号质量和文章数。</div>
+          <div className="mt-1 text-text-muted">降级：未配置 AuthKey、AuthKey 过期或目标公众号关闭搜索时，系统才退回公开搜索；仍找不到时需要人工粘贴 mp.weixin.qq.com 原文链接。</div>
         </div>
+
+        {wechatExporterStatus && (
+          <div className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+            wechatExporterStatus.ok
+              ? 'border-up/20 bg-up/10 text-up'
+              : wechatExporterStatus.configured
+                ? 'border-amber-300 bg-amber-50 text-amber-800'
+                : 'border-border bg-bg text-text-secondary'
+          }`}>
+            <div className="font-semibold text-text mb-1">
+              稳定通道：{wechatExporterStatus.ok ? '可用' : wechatExporterStatus.configured ? '已配置但不可用' : '未配置'}
+            </div>
+            <div>{wechatExporterStatus.message}</div>
+            {wechatExporterStatus.baseUrl && (
+              <div className="mt-1 text-text-muted">服务地址：{wechatExporterStatus.baseUrl}</div>
+            )}
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-[1fr_260px] gap-3">
           <textarea

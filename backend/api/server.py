@@ -1589,6 +1589,17 @@ async def admin_list_wechat_queue(
     }
 
 
+@app.get("/api/admin/wechat/exporter/status")
+async def admin_wechat_exporter_status(authorization: Optional[str] = Header(None)):
+    """查看 wechat-article-exporter 稳定通道配置状态。"""
+    verify_admin_token(authorization)
+    try:
+        from wechat_exporter_client import exporter_status
+        return exporter_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"检查微信稳定通道失败: {e}")
+
+
 @app.post("/api/admin/wechat/process")
 async def admin_process_wechat_queue(
     limit: int = Query(default=10, ge=1, le=50),
