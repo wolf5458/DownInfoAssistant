@@ -10,6 +10,7 @@ DownInfoAssistant 数据库模块
 
 import sqlite3
 import os
+import json
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
 from contextlib import contextmanager
@@ -141,6 +142,32 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_url_queue_status ON news_url_queue(status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_news_url_queue_platform ON news_url_queue(platform)")
         _ensure_column(cursor, "news_url_queue", "task_type", "TEXT DEFAULT 'article'")
+
+        # ═════════════════════════════════════════════════════════
+        # 流水线运行记录表
+        # ═════════════════════════════════════════════════════════
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pipeline_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                finished_at TIMESTAMP,
+                status TEXT DEFAULT 'running',
+                hours INTEGER,
+                ai_enabled BOOLEAN,
+                seed_added BOOLEAN DEFAULT 0,
+                inserted INTEGER DEFAULT 0,
+                wechat_task_result TEXT,
+                wechat_result TEXT,
+                deduped INTEGER DEFAULT 0,
+                rescored INTEGER DEFAULT 0,
+                source_metrics_updated BOOLEAN DEFAULT 0,
+                maintenance TEXT,
+                health TEXT,
+                fresh_status TEXT,
+                error TEXT
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_runs_started ON pipeline_runs(started_at)")
 
         conn.commit()
         print(f"✓ 数据库初始化完成: {get_db_path()}")
@@ -641,6 +668,157 @@ def get_knowledge(category: str = None, limit: int = 100) -> List[Dict]:
             """, (limit,))
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+
+def update_knowledge(id: int, data: Dict) -> int:
+    """更新知识条目"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE knowledge
+            SET title = ?, content = ?, category = ?, tags = ?, source = ?, source_url = ?, updated_at = ?
+            WHERE id = ?
+        """, (
+            data['title'], data.get('content'), data.get('category'),
+            data.get('tags'), data.get('source'), data.get('source_url'),
+            data.get('updated_at', datetime.now().strftime('%Y-%m-%d')),
+            id,
+        ))
+        conn.commit()
+        return cursor.rowcount
+
+
+def delete_knowledge(id: int) -> int:
+    """删除知识条目"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM knowledge WHERE id = ?", (id,))
+        conn.commit()
+        return cursor.rowcount
+
+
+# ═══════════════════════════════════════════════════════════════
+# 流水线运行记录表
+# ═══════════════════════════════════════════════════════════════
+
+def insert_pipeline_run(run: Dict) -> int:
+    """插入一条流水线运行记录"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO pipeline_runs
+                (started_at, finished_at, status, hours, ai_enabled,
+                 seed_added, inserted, wechat_task_result, wechat_result,
+                 deduped, rescored, source_metrics_updated, maintenance,
+                 health, fresh_status, error)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            run.get("started_at"),
+            run.get("finished_at"),
+            run.get("status", "running"),
+            run.get("hours"),
+            run.get("ai_enabled"),
+            run.get("seed_added"),
+            run.get("inserted"),
+            json.dumps(run.get("wechat_task_result"), ensure_ascii=False) if run.get("wechat_task_result") else None,
+            json.dumps(run.get("wechat_result"), ensure_ascii=False) if run.get("wechat_result") else None,
+            run.get("deduped"),
+            run.get("rescored"),
+            run.get("source_metrics_updated"),
+            json.dumps(run.get("maintenance"), ensure_ascii=False) if run.get("maintenance") else None,
+            json.dumps(run.get("health"), ensure_ascii=False) if run.get("health") else None,
+            json.dumps(run.get("fresh_status"), ensure_ascii=False) if run.get("fresh_status") else None,
+            run.get("error"),
+        ))
+        conn.commit()
+        return cursor.lastrowid
+
+
+def update_pipeline_run(run_id: int, **kwargs) -> bool:
+    """更新流水线运行记录"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        allowed = {"finished_at", "status", "seed_added", "inserted",
+                   "wechat_task_result", "wechat_result", "deduped", "rescored",
+                   "source_metrics_updated", "maintenance", "health",
+                   "fresh_status", "error"}
+        fields = {k: v for k, v in kwargs.items() if k in allowed}
+        if not fields:
+            return False
+        set_clause = ", ".join(f"{k} = ?" for k in fields)
+        values = list(fields.values()) + [run_id]
+        cursor.execute(f"UPDATE pipeline_runs SET {set_clause} WHERE id = ?", values)
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def get_pipeline_runs(limit: int = 20) -> List[Dict]:
+    """获取最近的流水线运行记录"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM pipeline_runs
+            ORDER BY id DESC
+            LIMIT ?
+        """, (limit,))
+        rows = cursor.fetchall()
+        results = []
+        for row in rows:
+            d = dict(row)
+            for key in ("wechat_task_result", "wechat_result", "maintenance", "health", "fresh_status"):
+                if d.get(key):
+                    try:
+                        d[key] = json.loads(d[key])
+                    except Exception:
+                        pass
+            results.append(d)
+        return results
+
+
+def get_latest_pipeline_run() -> Optional[Dict]:
+    """获取最近一次流水线运行记录"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM pipeline_runs ORDER BY id DESC LIMIT 1
+        """)
+        row = cursor.fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        for key in ("wechat_task_result", "wechat_result", "maintenance", "health", "fresh_status"):
+            if d.get(key):
+                try:
+                    d[key] = json.loads(d[key])
+                except Exception:
+                    pass
+        return d
+
+
+def get_pipeline_stats(days: int = 7) -> Dict:
+    """获取最近 N 天的流水线统计"""
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT
+                COUNT(*) AS total_runs,
+                SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success_runs,
+                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_runs,
+                SUM(inserted) AS total_inserted,
+                AVG(inserted) AS avg_inserted,
+                MAX(inserted) AS max_inserted,
+                SUM(deduped) AS total_deduped,
+                SUM(rescored) AS total_rescored
+            FROM pipeline_runs
+            WHERE date(started_at) >= date(?)
+        """, (cutoff,))
+        stats = dict(cursor.fetchone())
+        # 计算成功率
+        total = stats.get("total_runs") or 0
+        success = stats.get("success_runs") or 0
+        stats["success_rate"] = round(success / total * 100, 1) if total > 0 else 0
+        return stats
 
 
 # ═══════════════════════════════════════════════════════════════

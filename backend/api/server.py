@@ -2,7 +2,7 @@
 # FastAPI server to serve unified price data and news
 
 import base64
-from fastapi import FastAPI, HTTPException, Query, Depends, Header
+from fastapi import FastAPI, HTTPException, Query, Depends, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Dict
@@ -42,6 +42,9 @@ from database import (
     get_available_dates as db_get_dates,
     get_news as db_get_news,
     get_knowledge as db_get_knowledge,
+    update_knowledge as db_update_knowledge,
+    delete_knowledge as db_delete_knowledge,
+    insert_knowledge as db_insert_knowledge,
 )
 
 # 导入 DownInfoCollector 数据库模块
@@ -1197,7 +1200,103 @@ async def get_knowledge(
     return items
 
 
-@app.get("/api/health")
+@app.get("/api/admin/knowledge")
+async def admin_get_knowledge(
+    category: Optional[str] = Query(default=None, description="知识分类"),
+    authorization: Optional[str] = Header(None)
+):
+    """管理员获取全部知识条目"""
+    verify_admin_token(authorization)
+    knowledge_items = db_get_knowledge(category=category, limit=1000)
+
+    items = []
+    for item in knowledge_items:
+        tags = item.get("tags", "[]")
+        if isinstance(tags, str):
+            try:
+                tags = json.loads(tags)
+            except:
+                tags = []
+
+        items.append({
+            "id": item.get("id"),
+            "title": item.get("title", ""),
+            "content": item.get("content", ""),
+            "category": item.get("category", ""),
+            "tags": tags,
+            "source": item.get("source", ""),
+            "source_url": item.get("source_url", ""),
+            "updated_at": item.get("updated_at", ""),
+            "created_at": item.get("created_at", ""),
+        })
+
+    return items
+
+
+@app.post("/api/admin/knowledge")
+async def admin_create_knowledge(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """管理员创建知识条目"""
+    verify_admin_token(authorization)
+    body = await request.json()
+    kid = db_insert_knowledge(body)
+    return {"id": kid, "message": "创建成功"}
+
+
+@app.put("/api/admin/knowledge/{kid}")
+async def admin_update_knowledge(
+    kid: int,
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """管理员更新知识条目"""
+    verify_admin_token(authorization)
+    body = await request.json()
+    updated = db_update_knowledge(kid, body)
+    if not updated:
+        raise HTTPException(status_code=404, detail="条目不存在")
+    return {"message": "更新成功"}
+
+
+@app.delete("/api/admin/knowledge/{kid}")
+async def admin_delete_knowledge(
+    kid: int,
+    authorization: Optional[str] = Header(None)
+):
+    """管理员删除知识条目"""
+    verify_admin_token(authorization)
+    deleted = db_delete_knowledge(kid)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="条目不存在")
+    return {"message": "删除成功"}
+
+
+@app.post("/api/admin/knowledge/batch-import")
+async def admin_batch_import_knowledge(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """批量导入知识条目"""
+    verify_admin_token(authorization)
+    body = await request.json()
+    items = body.get("items", [])
+    if not isinstance(items, list):
+        raise HTTPException(status_code=400, detail="items 需为数组")
+    imported = 0
+    errors = []
+    for i, item in enumerate(items):
+        try:
+            db_insert_knowledge(item)
+            imported += 1
+        except Exception as e:
+            errors.append(f"第{i+1}条: {str(e)}")
+    return {
+        "imported": imported,
+        "total": len(items),
+        "errors": errors,
+    }
 async def health_check():
     """健康检查"""
     result = {
@@ -1389,6 +1488,44 @@ async def delete_source(source_id: int):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"删除失败: {e}")
+
+
+@app.post("/api/admin/sources/batch")
+async def admin_batch_sources(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """批量操作信息源：approve / reject / delete"""
+    verify_admin_token(authorization)
+    body = await request.json()
+    action = body.get("action")
+    ids = body.get("ids", [])
+    if action not in ("approve", "reject", "delete"):
+        raise HTTPException(status_code=400, detail="action 须为 approve/reject/delete")
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(status_code=400, detail="ids 需为非空数组")
+
+    success = 0
+    failed = 0
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        for sid in ids:
+            try:
+                if action == "approve":
+                    cursor.execute("UPDATE news_sources SET status = 'active' WHERE id = ?", (sid,))
+                elif action == "reject":
+                    cursor.execute("UPDATE news_sources SET status = 'rejected' WHERE id = ?", (sid,))
+                else:
+                    cursor.execute("DELETE FROM news_sources WHERE id = ?", (sid,))
+                if cursor.rowcount > 0:
+                    success += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+        conn.commit()
+
+    return {"action": action, "success": success, "failed": failed, "total": len(ids)}
 
 
 # ============== 管理员 API ==============
@@ -1626,6 +1763,19 @@ async def admin_list_wechat_queue(
     }
 
 
+@app.post("/api/admin/wechat/queue/{item_id}/retry")
+async def admin_retry_wechat_queue_item(
+    item_id: int,
+    authorization: Optional[str] = Header(None),
+):
+    """重置指定队列项的状态为 pending，用于重试。"""
+    verify_admin_token(authorization)
+    init_db()
+    from database import update_news_url_queue_item
+    update_news_url_queue_item(item_id, status="pending", attempts=0, last_error=None)
+    return {"status": "success", "message": f"队列项 #{item_id} 已重置为待处理"}
+
+
 @app.get("/api/admin/wechat/exporter/status")
 async def admin_wechat_exporter_status(authorization: Optional[str] = Header(None)):
     """查看 wechat-article-exporter 稳定通道配置状态。"""
@@ -1764,6 +1914,145 @@ async def generate_report(authorization: Optional[str] = Header(None)):
         return {"status": "success", "path": file_path}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"生成报告失败: {e}")
+
+
+# ============== 流水线运行记录 API ==============
+
+@app.get("/api/admin/pipeline/runs")
+async def admin_pipeline_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    authorization: Optional[str] = Header(None),
+):
+    """获取最近的流水线运行记录"""
+    verify_admin_token(authorization)
+    try:
+        from database import get_pipeline_runs
+        return {"runs": get_pipeline_runs(limit=limit)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取流水线记录失败: {e}")
+
+
+@app.get("/api/admin/pipeline/stats")
+async def admin_pipeline_stats(
+    days: int = Query(default=7, ge=1, le=90),
+    authorization: Optional[str] = Header(None),
+):
+    """获取流水线运行统计"""
+    verify_admin_token(authorization)
+    try:
+        from database import get_pipeline_stats
+        return get_pipeline_stats(days=days)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取流水线统计失败: {e}")
+
+
+@app.get("/api/admin/pipeline/latest")
+async def admin_pipeline_latest(authorization: Optional[str] = Header(None)):
+    """获取最近一次流水线运行详情"""
+    verify_admin_token(authorization)
+    try:
+        from database import get_latest_pipeline_run
+        run = get_latest_pipeline_run()
+        if not run:
+            return {"run": None}
+        return {"run": run}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取最近运行失败: {e}")
+
+
+# ============== 配置管理 API ==============
+
+CONFIG_GROUPS: Dict[str, Dict[str, Dict]] = {
+    "ai": {
+        "AI_BASE_URL": {"type": "text", "label": "AI API Base URL"},
+        "AI_MODEL": {"type": "text", "label": "AI 模型"},
+        "AI_API_KEY": {"type": "password", "label": "AI API Key"},
+    },
+    "push": {
+        "SMTP_HOST": {"type": "text", "label": "SMTP 服务器"},
+        "SMTP_PORT": {"type": "text", "label": "SMTP 端口"},
+        "SMTP_USER": {"type": "text", "label": "发件邮箱"},
+        "SMTP_PASS": {"type": "password", "label": "SMTP 授权码"},
+        "ALERT_EMAIL_TO": {"type": "text", "label": "收件邮箱"},
+        "WECHAT_WEBHOOK_URL": {"type": "text", "label": "企业微信 Webhook"},
+        "PRICE_ALERT_THRESHOLD": {"type": "number", "label": "预警阈值 (%)"},
+    },
+    "pipeline": {
+        "NEWS_FRESH_HOURS": {"type": "number", "label": "新鲜内容时间窗(小时)"},
+        "NEWS_FRESH_LIMIT": {"type": "number", "label": "单次采集上限"},
+        "NEWS_FRESH_MIN_RELEVANCE": {"type": "number", "label": "最低相关度"},
+        "NEWS_FRESH_MIN_QUALITY": {"type": "number", "label": "最低质量分"},
+        "NEWS_AI_ENRICH_LIMIT": {"type": "number", "label": "AI 增强条数上限"},
+        "NEWS_HEALTH_MIN_ITEMS": {"type": "number", "label": "健康检查最小条目"},
+        "NEWS_HEALTH_MIN_SOURCES": {"type": "number", "label": "健康检查最小信源数"},
+        "NEWS_HEALTH_REQUIRE_WECHAT": {"type": "text", "label": "强制要求微信源(1/0)"},
+        "NEWS_SOURCE_STALE_DAYS": {"type": "number", "label": "信源过期天数"},
+        "NEWS_SOURCE_FAILURE_THRESHOLD": {"type": "number", "label": "信源失败阈值"},
+        "NEWS_SOURCE_MIN_QUALITY": {"type": "number", "label": "最低信源质量"},
+    },
+    "price": {
+        "PRICE_ALGORITHM_VERSION": {"type": "text", "label": "价格算法版本"},
+        "PRICE_OUTLIER_DAY_CHANGE_THRESHOLD": {"type": "number", "label": "日涨跌幅异常阈值(%)"},
+        "PRICE_MISSING_SOURCE_FALLBACK_DAYS": {"type": "number", "label": "缺源回退天数"},
+        "PRICE_EXPECTED_SOURCE_LOOKBACK_DAYS": {"type": "number", "label": "预期回看天数"},
+    },
+}
+
+
+def _config_read() -> Dict[str, str]:
+    """读取当前配置值（优先 os.environ）"""
+    result = {}
+    for group in CONFIG_GROUPS.values():
+        for key in group:
+            result[key] = os.environ.get(key, "")
+    return result
+
+
+@app.get("/api/admin/config")
+async def admin_get_config(authorization: Optional[str] = Header(None)):
+    """获取所有可配置项及其当前值"""
+    verify_admin_token(authorization)
+    values = _config_read()
+    # 脱敏
+    masked = {}
+    for key, val in values.items():
+        for group in CONFIG_GROUPS.values():
+            if key in group and group[key].get("type") == "password":
+                val = "****" if val else ""
+                break
+        masked[key] = val
+    return {"groups": CONFIG_GROUPS, "values": masked}
+
+
+@app.put("/api/admin/config")
+async def admin_put_config(
+    payload: Dict[str, str],
+    authorization: Optional[str] = Header(None),
+):
+    """批量更新配置到 .env.local"""
+    verify_admin_token(authorization)
+    valid_keys = set()
+    for group in CONFIG_GROUPS.values():
+        valid_keys.update(group.keys())
+
+    updates = {}
+    invalid = []
+    for key, val in payload.items():
+        if key not in valid_keys:
+            invalid.append(key)
+            continue
+        if val is None or (isinstance(val, str) and not val.strip()):
+            continue
+        updates[key] = str(val).strip()
+
+    if invalid:
+        raise HTTPException(status_code=400, detail=f"未知配置键: {', '.join(invalid)}")
+
+    if not updates:
+        return {"status": "noop", "updated": []}
+
+    _upsert_env_local(updates)
+    return {"status": "success", "updated": list(updates.keys())}
 
 
 if __name__ == "__main__":

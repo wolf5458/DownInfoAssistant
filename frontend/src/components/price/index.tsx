@@ -72,7 +72,7 @@ export function PriceCard({ label, price, unit = '/kg', change, changePercent }:
   );
 }
 
-// ── 我们的报价卡片（增强版） ──
+// ── 综合报价卡片（增强版） ──
 interface OurPriceCardProps {
   label: string;
   ourPrice: number;
@@ -116,7 +116,7 @@ export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, 
         )}
       </div>
 
-      {/* 我们的报价 */}
+      {/* 综合报价 */}
       <div className="font-heading text-2xl font-bold tracking-tight leading-tight text-primary">
         ¥{formatPrice(ourPrice)}
         <span className="text-xs text-text-muted font-body font-normal ml-1">/kg</span>
@@ -346,7 +346,7 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
               <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">品种</th>
               <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">规格</th>
               <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">标准</th>
-              <th className="px-4 py-3 text-left font-heading font-semibold text-primary text-xs uppercase tracking-wider">我们的报价</th>
+              <th className="px-4 py-3 text-left font-heading font-semibold text-primary text-xs uppercase tracking-wider">综合报价</th>
               <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">来源对比</th>
               <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">涨跌</th>
             </tr>

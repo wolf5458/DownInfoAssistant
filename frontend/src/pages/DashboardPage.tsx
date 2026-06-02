@@ -1,10 +1,9 @@
 // Dashboard 行情总览页面
 
 import { useEffect, useState } from 'react';
-import { OurPriceCard, PriceCard, Chip, DataTable } from '../components/price';
+import { OurPriceCard, PriceCard, DataTable } from '../components/price';
 import { NewsCard } from '../components/news';
 import { TrendChart } from '../components/charts';
-import { useFilterStore } from '../stores';
 import {
   priceApi,
   marketApi,
@@ -15,7 +14,7 @@ import {
   type UnifiedPriceEntry,
 } from '../services/api';
 import type { PriceEntry } from '../types';
-import { cn } from '../utils';
+import { cn, formatPrice, formatChange } from '../utils';
 
 // 数据源简称映射（兼容长名 / 简称 / 英文 ID）
 const SOURCE_SHORT: Record<string, string> = {
@@ -41,13 +40,6 @@ interface PriceSnapshot {
 }
 
 export function DashboardPage() {
-  const standards = useFilterStore((s) => s.standards);
-  const categories = useFilterStore((s) => s.categories);
-  const sources = useFilterStore((s) => s.sources);
-  const toggleStandard = useFilterStore((s) => s.toggleStandard);
-  const toggleCategory = useFilterStore((s) => s.toggleCategory);
-  const toggleSource = useFilterStore((s) => s.toggleSource);
-
   // 状态
   const [loading, setLoading] = useState(true);
   const [priceDate, setPriceDate] = useState<string>('');
@@ -57,6 +49,8 @@ export function DashboardPage() {
   const [allDuckCards, setAllDuckCards] = useState<PriceSnapshot[]>([]);
   const [allGooseCards, setAllGooseCards] = useState<PriceSnapshot[]>([]);
   const [tableEntries, setTableEntries] = useState<PriceEntry[]>([]);
+  const [rawDownEntries, setRawDownEntries] = useState<PriceEntry[]>([]);
+  const [rawFeatherEntries, setRawFeatherEntries] = useState<PriceEntry[]>([]);
   const [trendData, setTrendData] = useState<{ date: string; price: number }[]>([]);
   const [marketJudgement, setMarketJudgement] = useState<MarketJudgement | null>(null);
   const [marketEvents, setMarketEvents] = useState<MarketEvent[]>([]);
@@ -165,21 +159,22 @@ export function DashboardPage() {
     // 构建卡片数据
     const cards: PriceSnapshot[] = [];
     const tableData: PriceEntry[] = [];
+    const rawDownData: PriceEntry[] = [];
+    const rawFeatherData: PriceEntry[] = [];
 
     // 遍历所有条目
     Object.entries(entries).forEach(([sku, entry]) => {
       const change = entry.sevenDayFluctuation || 0;
-      // 优先使用 ourPrice，回退到 unitPrice
       const displayPrice = entry.ourPrice || entry.unitPrice;
 
       // 处理原料绒/原料毛数据
       if (sku.startsWith('RD-') || sku.startsWith('RF-')) {
         const isRawDown = sku.startsWith('RD-');
         const region = entry.featherType;
-        tableData.push({
+        const rawEntry: PriceEntry = {
           id: sku,
           category: isRawDown ? '原料绒' : '原料毛',
-          spec: region, // 产区作为规格显示
+          spec: region,
           standard: isRawDown ? '原料绒' : '原料毛',
           price: displayPrice,
           change: change,
@@ -191,11 +186,17 @@ export function DashboardPage() {
           algorithm: entry.algorithm,
           sourceCount: entry.sourceCount,
           sourcePrices: entry.sourcePrices,
-        });
-        return; // 原料数据不加入卡片
+        };
+        if (isRawDown) {
+          rawDownData.push(rawEntry);
+        } else {
+          rawFeatherData.push(rawEntry);
+        }
+        tableData.push(rawEntry);
+        return;
       }
 
-      // 表格数据
+      // 表格数据（全标准）
       tableData.push({
         id: sku,
         category: (FEATHER_TYPE_NAMES[entry.featherType] || entry.featherType) as PriceEntry['category'],
@@ -207,21 +208,19 @@ export function DashboardPage() {
         source: (entry.source === 'cn_down' ? '羽金' : entry.source === 'cfd' ? '中羽' : '唐贸') as PriceEntry['source'],
         date: date,
         updatedAt: date,
-        // 我们的报价字段
         ourPrice: entry.ourPrice,
         algorithm: entry.algorithm,
         sourceCount: entry.sourceCount,
         sourcePrices: entry.sourcePrices,
       });
 
-      // 卡片数据（只取服装标 SKU）
+      // 服装标 FB 卡片
       if (allFBSkus.includes(sku)) {
         cards.push({
           label: `${FEATHER_TYPE_NAMES[entry.featherType] || ''} ${entry.specification}%`,
           price: entry.unitPrice,
           change: change,
           changePercent: change,
-          // 我们的报价字段
           ourPrice: entry.ourPrice,
           algorithm: entry.algorithm,
           sourceCount: entry.sourceCount,
@@ -267,9 +266,9 @@ export function DashboardPage() {
     setAllDuckCards(duckCards);
     setAllGooseCards(gooseCards);
     setTableEntries(tableData);
-
-    // 加载趋势数据（使用默认状态）
-    loadTrendData('WD', 90, 30);
+    setRawDownEntries(rawDownData);
+    setRawFeatherEntries(rawFeatherData);
+    // 趋势图数据由 cardType useEffect 在 allDuckCards/allGooseCards 更新后自动加载
   }
 
   // 加载趋势数据
@@ -663,57 +662,10 @@ export function DashboardPage() {
         </a>
       </section>
 
-      {/* 筛选器 */}
-      <section className="flex flex-wrap gap-3 items-center">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-text-muted font-medium">标准</span>
-          {['国标', '服装标', '欧标', '美标', '日标'].map((s) => (
-            <Chip key={s} label={s} active={standards.includes(s as any)} onClick={() => toggleStandard(s as any)} />
-          ))}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-text-muted font-medium">品类</span>
-          {(['白鹅绒', '灰鹅绒', '白鸭绒', '灰鸭绒', '原料绒', '原料毛'] as const).map((c) => (
-            <Chip
-              key={c}
-              label={c}
-              active={categories.includes(c)}
-              onClick={() => toggleCategory(c)}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-text-muted font-medium">来源</span>
-          {(['羽金', '中羽', '唐贸'] as const).map((src) => (
-            <Chip key={src} label={src} active={sources.includes(src)} onClick={() => toggleSource(src)} />
-          ))}
-        </div>
-      </section>
-
-      {/* 价格明细表 */}
+      {/* 价格明细表 — 展示全量数据 */}
       {(() => {
-        // 根据筛选器过滤表格数据
-        const filteredEntries = tableEntries.filter((entry) => {
-          // 标准筛选：entry.standard 已经是中文名称
-          if (standards.length > 0) {
-            if (!standards.includes(entry.standard as any)) return false;
-          }
-
-          // 品类筛选
-          if (categories.length > 0) {
-            if (!categories.includes(entry.category as any)) return false;
-          }
-
-          // 来源筛选：entry.source 已经是中文名称
-          if (sources.length > 0) {
-            if (!sources.includes(entry.source as any)) return false;
-          }
-
-          return true;
-        });
-
         // 排序：有涨跌幅的数据优先，然后按涨跌幅绝对值降序
-        const sortedEntries = [...filteredEntries].sort((a, b) => {
+        const sortedEntries = [...tableEntries].sort((a, b) => {
           const aChange = Math.abs(a.change || 0);
           const bChange = Math.abs(b.change || 0);
           // 有涨跌幅的排前面
@@ -746,10 +698,113 @@ export function DashboardPage() {
           </div>
         ) : (
           <div className="p-8 text-center text-text-muted bg-surface rounded-lg border border-border">
-            暂无符合筛选条件的数据
-          </div>
+            暂无数据
+</div>
         );
       })()}
+
+      {/* 原料绒 / 原料毛 专属展示区 */}
+      {(rawDownEntries.length > 0 || rawFeatherEntries.length > 0) && (
+        <section className="bg-surface rounded-lg border border-border overflow-hidden shadow-sm">
+          <div className="p-5 border-b border-border">
+            <h2 className="font-heading text-lg font-bold text-text">原料行情</h2>
+            <p className="text-xs text-text-muted mt-1">数据来源：唐贸羽绒城</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="bg-primary/4">
+                  <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">品种</th>
+                  <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">产区</th>
+                  <th className="px-4 py-3 text-left font-heading font-semibold text-primary text-xs uppercase tracking-wider">综合报价</th>
+                  <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">来源对比</th>
+                  <th className="px-4 py-3 text-left font-heading font-semibold text-neutral text-xs uppercase tracking-wider">涨跌</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rawDownEntries.length > 0 && (
+                  <>
+                    <tr className="bg-bg">
+                      <td colSpan={5} className="px-4 py-2 font-heading font-semibold text-text-muted text-xs uppercase tracking-wider">
+                        原料绒
+                      </td>
+                    </tr>
+                    {rawDownEntries.map((entry) => (
+                      <tr key={entry.id} className="border-b border-border last:border-0 hover:bg-primary/4 transition-fast">
+                        <td className="px-4 py-3 font-semibold text-text">白鸭绒</td>
+                        <td className="px-4 py-3">{entry.spec}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-bold text-primary text-base">
+                            ¥{formatPrice(entry.ourPrice || entry.price)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {entry.sourcePrices && Object.keys(entry.sourcePrices).length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {Object.entries(entry.sourcePrices).map(([src, data]) => (
+                                <span key={src} className={cn(
+                                  'text-[10px] px-1.5 py-0.5 rounded font-medium',
+                                  src === 'downmall' ? 'bg-border text-text-secondary' : 'bg-primary/6 text-primary'
+                                )}>
+                                  {SOURCE_SHORT[src] || src}: ¥{formatPrice(data.unitPrice)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-text-muted">—</span>
+                          )}
+                        </td>
+                        <td className={cn('px-4 py-3 font-semibold', entry.change > 0 ? 'text-up' : entry.change < 0 ? 'text-down' : 'text-text-muted')}>
+                          {formatChange(entry.change)}
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
+                {rawFeatherEntries.length > 0 && (
+                  <>
+                    <tr className="bg-bg">
+                      <td colSpan={5} className="px-4 py-2 font-heading font-semibold text-text-muted text-xs uppercase tracking-wider">
+                        原料毛
+                      </td>
+                    </tr>
+                    {rawFeatherEntries.map((entry) => (
+                      <tr key={entry.id} className="border-b border-border last:border-0 hover:bg-primary/4 transition-fast">
+                        <td className="px-4 py-3 font-semibold text-text">白鸭毛</td>
+                        <td className="px-4 py-3">{entry.spec}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-bold text-primary text-base">
+                            ¥{formatPrice(entry.ourPrice || entry.price)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {entry.sourcePrices && Object.keys(entry.sourcePrices).length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {Object.entries(entry.sourcePrices).map(([src, data]) => (
+                                <span key={src} className={cn(
+                                  'text-[10px] px-1.5 py-0.5 rounded font-medium',
+                                  src === 'downmall' ? 'bg-border text-text-secondary' : 'bg-primary/6 text-primary'
+                                )}>
+                                  {SOURCE_SHORT[src] || src}: ¥{formatPrice(data.unitPrice)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-text-muted">—</span>
+                          )}
+                        </td>
+                        <td className={cn('px-4 py-3 font-semibold', entry.change > 0 ? 'text-up' : entry.change < 0 ? 'text-down' : 'text-text-muted')}>
+                          {formatChange(entry.change)}
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* 行情事件流 */}
       <section>

@@ -17,42 +17,24 @@ export function TrendChart({ data, height = 300 }: TrendChartProps) {
   useEffect(() => {
     if (!chartRef.current) return;
 
-    // 初始化图表
     if (!chartInstance.current) {
       chartInstance.current = echarts.init(chartRef.current);
     }
 
-    // 图表配置
-    const option: echarts.EChartsOption = {
-      grid: {
-        top: 20,
-        right: 20,
-        bottom: 40,
-        left: 60,
-      },
+    const option = {
+      grid: { top: 20, right: 20, bottom: 40, left: 60 },
       xAxis: {
         type: 'category',
-        data: data.map(d => d.date.slice(5)), // 只显示月-日
-        axisLine: {
-          lineStyle: { color: '#E5E1D8' }
-        },
-        axisLabel: {
-          color: '#6B635B',
-          fontSize: 11
-        }
+        data: data.map(d => d.date.slice(5)),
+        axisLine: { lineStyle: { color: '#E5E1D8' } },
+        axisLabel: { color: '#6B635B', fontSize: 11 }
       },
       yAxis: {
         type: 'value',
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: {
-          lineStyle: { color: '#E5E1D8', type: 'dashed' }
-        },
-        axisLabel: {
-          color: '#6B635B',
-          fontSize: 11,
-          formatter: '¥{value}'
-        }
+        splitLine: { lineStyle: { color: '#E5E1D8', type: 'dashed' } },
+        axisLabel: { color: '#6B635B', fontSize: 11, formatter: '¥{value}' }
       },
       series: [{
         type: 'line',
@@ -60,13 +42,8 @@ export function TrendChart({ data, height = 300 }: TrendChartProps) {
         smooth: true,
         symbol: 'circle',
         symbolSize: 6,
-        lineStyle: {
-          color: '#1B4D3E',
-          width: 2
-        },
-        itemStyle: {
-          color: '#1B4D3E'
-        },
+        lineStyle: { color: '#1B4D3E', width: 2 },
+        itemStyle: { color: '#1B4D3E' },
         areaStyle: {
           color: {
             type: 'linear',
@@ -92,23 +69,12 @@ export function TrendChart({ data, height = 300 }: TrendChartProps) {
 
     chartInstance.current.setOption(option);
 
-    // 响应式
-    const handleResize = () => {
-      chartInstance.current?.resize();
-    };
+    const handleResize = () => chartInstance.current?.resize();
     window.addEventListener('resize', handleResize);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
+    return () => window.removeEventListener('resize', handleResize);
   }, [data]);
 
-  return (
-    <div
-      ref={chartRef}
-      style={{ width: '100%', height: `${height}px` }}
-    />
-  );
+  return <div ref={chartRef} style={{ width: '100%', height: `${height}px` }} />;
 }
 
 // ═══════════════════════════════════════════════════
@@ -137,17 +103,9 @@ export function CompareChart({ data, height = 300 }: CompareChartProps) {
 
     const colors = ['#1B4D3E', '#C8553D', '#2D6A4F', '#B5383B'];
 
-    const option: echarts.EChartsOption = {
-      grid: {
-        top: 40,
-        right: 20,
-        bottom: 40,
-        left: 60,
-      },
-      legend: {
-        top: 0,
-        textStyle: { color: '#3D3833' }
-      },
+    const option = {
+      grid: { top: 40, right: 20, bottom: 40, left: 60 },
+      legend: { top: 0, textStyle: { color: '#3D3833' } },
       xAxis: {
         type: 'category',
         data: data[0]?.dates.map(d => d.slice(5)) || [],
@@ -181,7 +139,6 @@ export function CompareChart({ data, height = 300 }: CompareChartProps) {
 
     const handleResize = () => chartInstance.current?.resize();
     window.addEventListener('resize', handleResize);
-
     return () => window.removeEventListener('resize', handleResize);
   }, [data]);
 
