@@ -1,25 +1,47 @@
-"""数据采集调度器 — 自动定时采集（默认 8:00 和 16:00）+ 手动触发接口"""
+"""数据采集调度器 — 按数据源各自更新节奏定时采集
+
+各源更新周期：
+  - 羽绒金网 (cn_down): 每日更新（工作日），建议每日 09:00 采集
+  - 中国羽绒信息网 (cfd): 约每周更新一次，建议每周一 09:30 采集
+  - 唐贸羽绒城 (downmall): 约每周更新一次（含原料绒/原料毛），建议每周一 09:30 采集
+"""
 
 import json
 import logging
 import os
-import sqlite3
-from datetime import datetime, time as dtime
+from datetime import datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 # ═══════════════════════════════════════════════════════════════
-# 采集时间配置（默认 08:00 和 16:00，每日两次）
+# 采集时间配置
 # ═══════════════════════════════════════════════════════════════
 SCHEDULE_CONFIG_FILE = Path(__file__).parent / "data" / "schedule_config.json"
 
+# 每个数据源的独立调度配置
+DEFAULT_SOURCE_SCHEDULES = {
+    "cn_down": {
+        "enabled": True,
+        "cron": "0 9 * * 1-5",       # 工作日 09:00
+        "description": "每日 09:00（工作日）— 羽绒金网日更",
+    },
+    "cfd": {
+        "enabled": True,
+        "cron": "30 9 * * 1",        # 每周一 09:30
+        "description": "每周一 09:30 — 中国羽绒信息网周更",
+    },
+    "downmall": {
+        "enabled": True,
+        "cron": "30 9 * * 1",        # 每周一 09:30
+        "description": "每周一 09:30 — 唐贸羽绒城周更（含原料）",
+    },
+}
+
 DEFAULT_SCHEDULE = {
     "enabled": True,
-    "times": ["08:00", "16:00"],
-    "description": "每日固定时间自动采集（早晚各一次）",
+    "sources": DEFAULT_SOURCE_SCHEDULES,
     "last_run": None,
-    "next_run": None,
 }
 
 
@@ -29,12 +51,18 @@ def load_schedule_config() -> dict:
         try:
             with open(SCHEDULE_CONFIG_FILE, 'r') as f:
                 cfg = json.load(f)
-            # Merge with defaults for any missing keys
+            # Merge with defaults
             merged = {**DEFAULT_SCHEDULE, **cfg}
+            if "sources" in cfg:
+                for src, src_cfg in DEFAULT_SOURCE_SCHEDULES.items():
+                    if src not in merged["sources"]:
+                        merged["sources"][src] = src_cfg
+                    else:
+                        merged["sources"][src] = {**src_cfg, **merged["sources"][src]}
             return merged
         except Exception as e:
             logger.error(f"加载调度配置失败: {e}")
-    return {**DEFAULT_SCHEDULE}
+    return json.loads(json.dumps(DEFAULT_SCHEDULE))  # deep copy
 
 
 def save_schedule_config(cfg: dict) -> None:
@@ -48,14 +76,11 @@ def save_schedule_config(cfg: dict) -> None:
 # APScheduler 集成
 # ═══════════════════════════════════════════════════════════════
 _scheduler = None
-_project_root = None
 
 
 def init_scheduler(project_root: str = None):
     """初始化调度器（从 server.py 调用）"""
-    global _scheduler, _project_root
-    _project_root = project_root
-
+    global _scheduler
     try:
         from apscheduler.schedulers.background import BackgroundScheduler
         from apscheduler.triggers.cron import CronTrigger
@@ -64,16 +89,21 @@ def init_scheduler(project_root: str = None):
         cfg = load_schedule_config()
 
         if cfg.get("enabled", True):
-            for t in cfg.get("times", ["08:00", "16:00"]):
-                hour, minute = t.split(":")
+            for src, src_cfg in cfg.get("sources", {}).items():
+                if not src_cfg.get("enabled", True):
+                    continue
+                cron_expr = src_cfg.get("cron", "")
+                if not cron_expr:
+                    continue
                 _scheduler.add_job(
                     _run_collection_job,
-                    trigger=CronTrigger(hour=int(hour), minute=int(minute)),
-                    id=f"collect_{hour}{minute}",
-                    name=f"自动采集 {t}",
+                    trigger=CronTrigger.from_crontab(cron_expr),
+                    id=f"collect_{src}",
+                    name=f"采集 {src} ({src_cfg.get('description', '')})",
+                    args=[src],
                     replace_existing=True,
                 )
-                logger.info(f" 调度任务已注册: 每日 {t} 自动采集")
+                logger.info(f" 调度任务已注册: [{src}] {src_cfg.get('description', cron_expr)}")
 
         _scheduler.start()
         logger.info(f"采集调度器已启动 (共 {len(_scheduler.get_jobs())} 个任务)")
@@ -92,24 +122,27 @@ def shutdown_scheduler():
         logger.info("采集调度器已关闭")
 
 
-def _run_collection_job():
-    """执行自动采集任务"""
+def _run_collection_job(source: str = ""):
+    """执行自动采集任务（单个数据源）"""
     import subprocess
     backend_dir = Path(__file__).parent
     cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch"]
+    if source:
+        cmd.extend(["--sources", source])
     try:
         result = subprocess.run(
             cmd, capture_output=True, text=True, cwd=str(backend_dir.parent)
         )
         cfg = load_schedule_config()
         cfg["last_run"] = datetime.now().isoformat()
+        cfg.setdefault("last_run_by_source", {})[source or "all"] = cfg["last_run"]
         save_schedule_config(cfg)
         if result.returncode == 0:
-            logger.info(f"自动采集完成 [{cfg['last_run']}]")
+            logger.info(f"自动采集完成 [{source or 'all'}] [{cfg['last_run']}]")
         else:
-            logger.error(f"自动采集失败: {result.stderr[:200]}")
+            logger.error(f"自动采集失败 [{source or 'all'}]: {result.stderr[:200]}")
     except Exception as e:
-        logger.error(f"自动采集异常: {e}")
+        logger.error(f"自动采集异常 [{source or 'all'}]: {e}")
 
 
 def get_scheduler_status() -> dict:
@@ -121,6 +154,7 @@ def get_scheduler_status() -> dict:
             jobs.append({
                 "id": job.id,
                 "name": job.name,
+                "source": job.args[0] if job.args else "",
                 "next_run": job.next_run_time.isoformat() if job.next_run_time else None,
             })
     return {

@@ -2082,23 +2082,38 @@ async def admin_put_config(
 
 
 # ═══════════════════════════════════════════════════════════════
-# 采集调度器 API
+# 采集调度器 API（按数据源独立调度）
 # ═══════════════════════════════════════════════════════════════
+SOURCE_LABELS = {
+    "cn_down": "羽绒金网",
+    "cfd": "中国羽绒信息网",
+    "downmall": "唐贸羽绒城",
+}
+
 @app.get("/api/admin/collect/schedule")
 async def admin_get_schedule(authorization: Optional[str] = Header(None)):
-    """获取采集调度配置"""
+    """获取采集调度配置（按数据源）"""
     verify_admin_token(authorization)
     try:
         from scheduler import get_scheduler_status
         status = get_scheduler_status()
         cfg = status.get("config", {})
+        sources_cfg = cfg.get("sources", {})
         return {
             "enabled": cfg.get("enabled", True),
-            "times": cfg.get("times", ["08:00", "16:00"]),
-            "description": cfg.get("description", ""),
             "last_run": cfg.get("last_run"),
             "jobs_running": status.get("running", False),
             "jobs": status.get("jobs", []),
+            "sources": [
+                {
+                    "key": src,
+                    "label": SOURCE_LABELS.get(src, src),
+                    "enabled": sources_cfg.get(src, {}).get("enabled", True),
+                    "cron": sources_cfg.get(src, {}).get("cron", ""),
+                    "description": sources_cfg.get(src, {}).get("description", ""),
+                }
+                for src in ["cn_down", "cfd", "downmall"]
+            ],
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取调度状态失败: {e}")
@@ -2109,23 +2124,22 @@ async def admin_update_schedule(
     request: Request,
     authorization: Optional[str] = Header(None),
 ):
-    """更新采集调度配置"""
+    """更新采集调度配置（按数据源）"""
     verify_admin_token(authorization)
     try:
         from scheduler import save_schedule_config, init_scheduler
         body = await request.json()
-        times = body.get("times", ["08:00", "16:00"])
-        enabled = body.get("enabled", True)
-        description = body.get("description", "")
+        sources = body.get("sources", {})
 
-        for t in times:
-            if not isinstance(t, str) or ":" not in t:
-                raise HTTPException(status_code=400, detail=f"时间格式错误: {t}，应为 HH:MM")
+        # Validate cron expressions
+        for src, src_cfg in sources.items():
+            cron = src_cfg.get("cron", "")
+            if cron and not _is_valid_cron(cron):
+                raise HTTPException(status_code=400, detail=f"[{src}] cron 格式错误: {cron}")
 
         cfg = {
-            "enabled": enabled,
-            "times": times[:6],
-            "description": description,
+            "enabled": body.get("enabled", True),
+            "sources": sources,
         }
         save_schedule_config(cfg)
         init_scheduler(str(_PROJECT_ROOT))
@@ -2134,6 +2148,15 @@ async def admin_update_schedule(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"更新调度配置失败: {e}")
+
+
+def _is_valid_cron(cron: str) -> bool:
+    """简单校验 cron 表达式（5 段式：分 时 日 月 周）"""
+    parts = cron.strip().split()
+    if len(parts) != 5:
+        return False
+    allowed = set('0123456789*,-/')
+    return all(set(p) <= allowed for p in parts)
 
 
 @app.post("/api/admin/collect/run")

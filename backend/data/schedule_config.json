@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "sources": {
+    "cn_down": {
+      "enabled": true,
+      "cron": "0 9 * * 1-5",
+      "description": "每日 09:00（工作日）— 羽绒金网日更"
+    },
+    "cfd": {
+      "enabled": true,
+      "cron": "30 9 * * 1",
+      "description": "每周一 09:30 — 中国羽绒信息网周更"
+    },
+    "downmall": {
+      "enabled": true,
+      "cron": "30 9 * * 1",
+      "description": "每周一 09:30 — 唐贸羽绒城周更（含原料绒/原料毛）"
+    }
+  },
+  "last_run": null
+}

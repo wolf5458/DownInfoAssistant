@@ -1,6 +1,7 @@
 // 数据采集控制页面
 
 import { useEffect, useState } from 'react';
+import { cn } from '../../utils';
 
 interface CollectLog {
   timestamp: string;
@@ -62,13 +63,20 @@ const taskTypeLabels: Record<string, string> = {
   source_discovery: '发现文章',
 };
 
+interface SourceSchedule {
+  key: string;
+  label: string;
+  enabled: boolean;
+  cron: string;
+  description: string;
+}
+
 interface ScheduleConfig {
   enabled: boolean;
-  times: string[];
-  description: string;
   last_run: string | null;
   jobs_running: boolean;
-  jobs: { id: string; name: string; next_run: string | null }[];
+  jobs: { id: string; name: string; source: string; next_run: string | null }[];
+  sources: SourceSchedule[];
 }
 
 function ScheduleSection() {
@@ -76,7 +84,7 @@ function ScheduleSection() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [timeInputs, setTimeInputs] = useState<string[]>(['08:00', '16:00']);
+  const [sources, setSources] = useState<SourceSchedule[]>([]);
   const [enabled, setEnabled] = useState(true);
   const token = localStorage.getItem('admin_token') || '';
 
@@ -88,56 +96,54 @@ function ScheduleSection() {
       if (handleUnauthorized(res)) return;
       const data = await res.json();
       setSchedule(data);
-      setTimeInputs(data.times || ['08:00', '16:00']);
+      setSources(data.sources || []);
       setEnabled(data.enabled !== false);
     } catch { /* silent */ }
   };
 
   useEffect(() => { loadSchedule(); }, []);
 
-  const addTime = () => {
-    setTimeInputs(prev => [...prev, '12:00']);
+  const updateSourceCron = (key: string, cron: string) => {
+    setSources(prev => prev.map(s => s.key === key ? { ...s, cron } : s));
   };
 
-  const removeTime = (idx: number) => {
-    setTimeInputs(prev => prev.filter((_, i) => i !== idx));
-  };
-
-  const updateTime = (idx: number, val: string) => {
-    setTimeInputs(prev => prev.map((t, i) => i === idx ? val : t));
+  const toggleSource = (key: string) => {
+    setSources(prev => prev.map(s => s.key === key ? { ...s, enabled: !s.enabled } : s));
   };
 
   const saveSchedule = async () => {
     setSaving(true);
     setMessage(null);
     try {
+      const sourcesObj: Record<string, { enabled: boolean; cron: string; description: string }> = {};
+      sources.forEach(s => { sourcesObj[s.key] = { enabled: s.enabled, cron: s.cron, description: s.description }; });
       const res = await fetch('/api/admin/collect/schedule', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ times: timeInputs, enabled }),
+        body: JSON.stringify({ sources: sourcesObj, enabled }),
       });
       if (handleUnauthorized(res)) return;
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '保存失败'); }
       const data = await res.json();
-      setSchedule(data.config);
       setMessage('调度配置已保存');
       setTimeout(() => setMessage(null), 3000);
+      loadSchedule();
     } catch (e) { setMessage(e instanceof Error ? e.message : '保存失败'); }
     finally { setSaving(false); }
   };
 
-  const runNow = async () => {
+  const runSourceNow = async (sourceKey: string) => {
     setLoading(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/admin/collect/run', {
+      const res = await fetch(`/api/admin/collect/run?sources=${sourceKey}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (handleUnauthorized(res)) return;
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '执行失败'); }
       const data = await res.json();
-      setMessage(data.status === 'success' ? '手动采集完成' : `采集异常: ${data.error || data.status}`);
+      setMessage(data.status === 'success' ? `${sources.find(s => s.key === sourceKey)?.label || sourceKey} 采集完成` : `采集异常: ${data.error || data.status}`);
       loadSchedule();
     } catch (e) { setMessage(e instanceof Error ? e.message : '执行失败'); }
     finally { setLoading(false); }
@@ -146,7 +152,9 @@ function ScheduleSection() {
   return (
     <div className="bg-surface rounded-lg border border-border p-5">
       <h2 className="font-heading font-semibold text-text mb-4">自动采集调度</h2>
-      <p className="text-sm text-text-muted mb-4">设置每日自动采集时间（默认 08:00 和 16:00 各一次），也可随时手动触发。</p>
+      <p className="text-sm text-text-muted mb-4">
+        按数据源独立设置采集节奏：羽绒金网日更、cfd/唐贸周更。各源可独立启用/禁用，也可随时手动触发。
+      </p>
 
       {message && (
         <div className={`mb-4 p-3 rounded-lg text-sm ${message.includes('失败') || message.includes('异常') ? 'bg-down/10 text-down' : 'bg-up/10 text-up'}`}>
@@ -154,45 +162,52 @@ function ScheduleSection() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-5">
         <label className="flex items-center gap-2 text-sm text-text">
           <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)}
             className="rounded border-border text-primary focus:ring-primary" />
-          启用自动调度
+          全局启用调度
         </label>
       </div>
 
-      <div className="space-y-2 mb-4">
-        {timeInputs.map((t, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input type="time" value={t} onChange={e => updateTime(i, e.target.value)}
-              className="px-3 py-1.5 rounded-md border border-border bg-surface text-sm text-text focus:outline-none focus:border-primary" />
-            {timeInputs.length > 1 && (
-              <button onClick={() => removeTime(i)} className="text-text-muted hover:text-down text-sm">删除</button>
-            )}
-            <span className="text-xs text-text-muted">第 {i + 1} 次</span>
+      <div className="space-y-4 mb-5">
+        {sources.map((src) => (
+          <div key={src.key} className={cn(
+            "border rounded-lg p-4 transition-fast",
+            src.enabled ? "border-border" : "border-border bg-bg opacity-60"
+          )}>
+            <div className="flex flex-wrap items-center gap-3 mb-2">
+              <span className="font-medium text-text text-sm">{src.label}</span>
+              <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                <input type="checkbox" checked={src.enabled} onChange={() => toggleSource(src.key)}
+                  className="rounded border-border text-primary focus:ring-primary" />
+                启用
+              </label>
+              <span className="text-xs text-text-muted ml-auto">{src.description}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input value={src.cron} onChange={e => updateSourceCron(src.key, e.target.value)}
+                placeholder="cron 表达式，如 0 9 * * 1-5"
+                className="px-3 py-1.5 rounded-md border border-border bg-surface text-xs text-text font-mono focus:outline-none focus:border-primary flex-1 min-w-48" />
+              <button onClick={() => runSourceNow(src.key)} disabled={loading}
+                className="px-3 py-1.5 border border-primary text-primary rounded-md text-xs font-medium hover:bg-primary/5 transition-fast disabled:opacity-50 whitespace-nowrap">
+                立即采集
+              </button>
+            </div>
           </div>
         ))}
       </div>
-
-      <button onClick={addTime} className="text-sm text-primary hover:text-primary-dark transition-fast mb-4">
-        + 添加采集时间
-      </button>
 
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={saveSchedule} disabled={saving}
           className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50">
           {saving ? '保存中...' : '保存配置'}
         </button>
-        <button onClick={runNow} disabled={loading}
-          className="px-4 py-2 border border-primary text-primary rounded-md text-sm font-medium hover:bg-primary/5 transition-fast disabled:opacity-50">
-          {loading ? '采集中...' : '立即手动采集'}
-        </button>
       </div>
 
       {schedule && (
         <div className="mt-4 text-xs text-text-muted space-y-1">
-          {schedule.last_run && <div>上次自动采集: {schedule.last_run}</div>}
+          {schedule.last_run && <div>上次采集: {schedule.last_run}</div>}
           {schedule.jobs_running && <div>调度器运行中 ({schedule.jobs?.length || 0} 个任务)</div>}
           {schedule.jobs?.map(j => (
             <div key={j.id} className="flex items-center gap-2">
