@@ -646,20 +646,89 @@ async def root():
 
 @app.get("/api/prices/latest")
 async def get_latest_prices():
-    """获取最新价格数据（统一格式）"""
-    latest_date = get_latest_price_date()
-    if not latest_date:
+    """获取最新价格数据（统一格式）
+
+    策略：取各数据源各自的最新数据，合并展示。即使某源当天无新数据，
+    仍用该源的最新可用价格参与综合报价，确保首页始终展示多源对比。
+    """
+    from database import get_source_latest_dates, get_prices_by_date
+
+    source_dates = get_source_latest_dates()
+    if not source_dates:
         raise HTTPException(status_code=404, detail="暂无价格数据")
 
-    data = load_simple_data(latest_date) or load_unified_data(latest_date)
-    if not data:
-        raise HTTPException(status_code=404, detail="价格数据加载失败")
+    # 加载各源的最新原始价格（跳过 weighted 合成记录）
+    raw_prices: List[dict] = []
+    for source, date in source_dates.items():
+        prices = get_prices_by_date(date)
+        for p in prices:
+            if p.get("source") and p["source"] != "weighted":
+                p["_source_date"] = date
+                raw_prices.append(p)
+
+    if not raw_prices:
+        raise HTTPException(status_code=404, detail="暂无价格数据")
+
+    # 按 SKU 分组，合并多源价格
+    actual_sources = sorted({p["source"] for p in raw_prices})
+    grouped: Dict[str, List[dict]] = {}
+    for p in raw_prices:
+        grouped.setdefault(p["sku"], []).append(p)
+
+    entries = {}
+    for sku, sku_prices in grouped.items():
+        # 选最优记录做主记录
+        best = max(sku_prices, key=lambda r: (
+            (1 if r.get("source") == "cn_down" else 0),  # 优先羽绒金网
+            r.get("source_count") or 0,
+        ))
+
+        # 各源价格明细
+        source_prices = {}
+        source_prices_list = []
+        for sr in sku_prices:
+            src_name = sr.get("source", "")
+            if not src_name:
+                continue
+            sp = {
+                "unitPrice": sr.get("unit_price", 0),
+                "date": sr.get("date", sr.get("_source_date", "")),
+                "sevenDayFluctuation": sr.get("fluctuation", 0),
+                "isFallback": False,
+                "fallbackReason": "",
+                "previousUnitPrice": None,
+                "dayChangePct": None,
+                "isOutlier": False,
+            }
+            source_prices[src_name] = sp
+            source_prices_list.append(sp["unitPrice"])
+
+        # 综合报价 = 多源均价（cn_down 优先作为基准）
+        if source_prices_list:
+            our_price = round(sum(source_prices_list) / len(source_prices_list), 2)
+        else:
+            our_price = best.get("our_price") or best.get("unit_price", 0)
+
+        entries[sku] = {
+            "standard": best["standard"],
+            "featherType": best["feather_type"],
+            "specification": best["specification"],
+            "unitPrice": our_price,
+            "ourPrice": our_price,
+            "algorithm": "multi_source_avg" if len(source_prices) > 1 else "single_source",
+            "sourceCount": len(source_prices),
+            "sourcePrices": source_prices,
+            "sevenDayFluctuation": best.get("fluctuation", 0),
+            "comparedLastYear": best.get("year_change", 0),
+            "source": best.get("source", actual_sources[0] if actual_sources else ""),
+            "date": best.get("date", list(source_dates.values())[0] if source_dates else ""),
+        }
 
     return {
-        "date": latest_date,
-        "sources": data.get("sources", []),
-        "quality": data.get("quality", {}),
-        "entries": data.get("entries", {})
+        "date": max(source_dates.values()),
+        "sources": actual_sources,
+        "quality": {},
+        "entries": entries
     }
 
 
