@@ -68,7 +68,7 @@ export function DashboardPage() {
   const [trendSpec, setTrendSpec] = useState<95 | 90 | 80 | 70>(90);
 
   // 数据源时效信息
-  const [sourceDates, setSourceDates] = useState<{ key: string; label: string; latestDate: string }[]>([]);
+  const [sourceDates, setSourceDates] = useState<{ key: string; label: string; latest_date: string }[]>([]);
   const [fetchTime, setFetchTime] = useState<string>('');
 
   // 加载价格数据
@@ -470,7 +470,7 @@ export function DashboardPage() {
           </p>
           {sourceDates.length > 0 && (
             <p className="text-xs text-text-muted">
-              数据更新: {sourceDates.map(s => `${s.label} ${s.latestDate}`).join(' | ')}
+              数据更新: {sourceDates.map(s => `${s.label} ${s.latest_date}`).join(' | ')}
               {fetchTime && <span className="ml-2 opacity-60">页面加载于 {fetchTime}</span>}
             </p>
           )}

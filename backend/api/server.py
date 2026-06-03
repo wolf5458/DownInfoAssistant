@@ -337,8 +337,11 @@ def load_price_data(date_str: str) -> Optional[dict]:
                 "source": p.get('source', 'unknown')
             }
 
+        # 收集实际有数据的数据源（排除 weighted 合成源）
+        actual_sources = sorted({p["source"] for p in prices if p["source"] != "weighted"})
+
         return {
-            "sources": ["sqlite"],
+            "sources": actual_sources,
             "quality": {},
             "entries": entries
         }
@@ -2076,6 +2079,89 @@ async def admin_put_config(
 
     _upsert_env_local(updates)
     return {"status": "success", "updated": list(updates.keys())}
+
+
+# ═══════════════════════════════════════════════════════════════
+# 采集调度器 API
+# ═══════════════════════════════════════════════════════════════
+@app.get("/api/admin/collect/schedule")
+async def admin_get_schedule(authorization: Optional[str] = Header(None)):
+    """获取采集调度配置"""
+    verify_admin_token(authorization)
+    try:
+        from scheduler import get_scheduler_status
+        status = get_scheduler_status()
+        cfg = status.get("config", {})
+        return {
+            "enabled": cfg.get("enabled", True),
+            "times": cfg.get("times", ["08:00", "16:00"]),
+            "description": cfg.get("description", ""),
+            "last_run": cfg.get("last_run"),
+            "jobs_running": status.get("running", False),
+            "jobs": status.get("jobs", []),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取调度状态失败: {e}")
+
+
+@app.post("/api/admin/collect/schedule")
+async def admin_update_schedule(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """更新采集调度配置"""
+    verify_admin_token(authorization)
+    try:
+        from scheduler import save_schedule_config, init_scheduler
+        body = await request.json()
+        times = body.get("times", ["08:00", "16:00"])
+        enabled = body.get("enabled", True)
+        description = body.get("description", "")
+
+        for t in times:
+            if not isinstance(t, str) or ":" not in t:
+                raise HTTPException(status_code=400, detail=f"时间格式错误: {t}，应为 HH:MM")
+
+        cfg = {
+            "enabled": enabled,
+            "times": times[:6],
+            "description": description,
+        }
+        save_schedule_config(cfg)
+        init_scheduler(str(_PROJECT_ROOT))
+        return {"status": "success", "config": cfg}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新调度配置失败: {e}")
+
+
+@app.post("/api/admin/collect/run")
+async def admin_run_collection(authorization: Optional[str] = Header(None)):
+    """管理员手动触发数据采集（立即执行）"""
+    verify_admin_token(authorization)
+    import subprocess
+    from pathlib import Path
+    backend_dir = Path(__file__).parent.parent
+    cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir))
+        return {
+            "status": "success" if result.returncode == 0 else "failed",
+            "output": result.stdout[-2000:] if result.stdout else "",
+            "error": result.stderr[-500:] if result.stderr else "",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"手动采集失败: {e}")
+
+
+# 启动时初始化调度器
+try:
+    from scheduler import init_scheduler
+    init_scheduler(str(_PROJECT_ROOT))
+    print("[调度器] 采集调度器已初始化")
+except Exception as e:
+    print(f"[调度器] 初始化跳过: {e}")
 
 
 if __name__ == "__main__":
