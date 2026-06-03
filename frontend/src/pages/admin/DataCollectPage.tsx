@@ -124,7 +124,7 @@ function ScheduleSection() {
       });
       if (handleUnauthorized(res)) return;
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '保存失败'); }
-      const data = await res.json();
+      await res.json();
       setMessage('调度配置已保存');
       setTimeout(() => setMessage(null), 3000);
       loadSchedule();

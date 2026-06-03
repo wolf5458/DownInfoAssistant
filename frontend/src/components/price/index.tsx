@@ -1,6 +1,6 @@
 import { useState, useMemo, Fragment } from 'react';
 import { cn, formatPrice, formatChange, formatChangePercent } from '../../utils';
-import type { PriceEntry } from '../../types';
+import type { PriceEntry, Standard } from '../../types';
 
 // ── 数据源名称映射 ──
 const SOURCE_NAMES: Record<string, string> = {
@@ -27,6 +27,16 @@ const ALGORITHM_NAMES: Record<string, string> = {
   single_source: '单源',
   no_data: '无数据',
 };
+
+// ── 完整标准列表（与后端 data_model.py 保持一致）──
+const ALL_STANDARDS = [
+  { code: 'GB', label: '国标' },
+  { code: 'FB', label: '服装标' },
+  { code: 'QB', label: '寝具标' },
+  { code: 'EN', label: '欧标' },
+  { code: 'US', label: '美标' },
+  { code: 'JP', label: '日标' },
+];
 
 // ── 价格快照卡片 ──
 interface PriceCardProps {
@@ -169,18 +179,21 @@ export function OurPriceCard({ label, ourPrice, algorithm, sourceCount, change, 
 interface ChipProps {
   label: string;
   active?: boolean;
+  disabled?: boolean;
   onClick?: () => void;
 }
 
-export function Chip({ label, active, onClick }: ChipProps) {
+export function Chip({ label, active, disabled, onClick }: ChipProps) {
   return (
     <button
-      onClick={onClick}
+      onClick={disabled ? undefined : onClick}
       className={cn(
-        'text-xs font-medium px-3 py-1.5 rounded-full border-[1.5px] transition-fast whitespace-nowrap select-none btn-press',
-        active
-          ? 'border-primary bg-primary text-primary-contrast font-semibold shadow-sm'
-          : 'border-border bg-surface text-text-secondary hover:border-primary hover:text-primary'
+        'text-xs font-medium px-3 py-1.5 rounded-full border-[1.5px] transition-fast whitespace-nowrap select-none',
+        disabled
+          ? 'border-border/50 bg-surface text-text-muted/40 cursor-not-allowed'
+          : active
+            ? 'border-primary bg-primary text-primary-contrast font-semibold shadow-sm btn-press'
+            : 'border-border bg-surface text-text-secondary hover:border-primary hover:text-primary btn-press'
       )}
     >
       {label}
@@ -199,10 +212,10 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
   const [selectedFeatherType, setSelectedFeatherType] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  // 提取唯一的标准和品类
-  const standards = useMemo(() => {
+  // 提取数据中存在的标准（用于标记是否有数据）
+  const standardsWithData = useMemo(() => {
     const set = new Set(entries.map(e => e.standard).filter(Boolean));
-    return Array.from(set);
+    return set;
   }, [entries]);
 
   // 是否包含原料绒/原料毛 — 决定是否展示"原料/成品"快捷切换
@@ -283,8 +296,8 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
               ))}
             </div>
           )}
-          {/* 标准筛选 */}
-          {standards.length > 1 && (
+          {/* 标准筛选 - 展示完整标准列表 */}
+          {ALL_STANDARDS.length > 1 && (
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-text-muted">标准:</span>
               <Chip
@@ -292,14 +305,18 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
                 active={selectedStandard === null}
                 onClick={() => setSelectedStandard(null)}
               />
-              {standards.map(s => (
-                <Chip
-                  key={s}
-                  label={s}
-                  active={selectedStandard === s}
-                  onClick={() => setSelectedStandard(selectedStandard === s ? null : s)}
-                />
-              ))}
+              {ALL_STANDARDS.map(s => {
+                const hasData = standardsWithData.has(s.label as Standard);
+                return (
+                  <Chip
+                    key={s.code}
+                    label={s.label}
+                    active={selectedStandard === s.code}
+                    onClick={() => setSelectedStandard(selectedStandard === s.code ? null : s.code)}
+                    disabled={!hasData}
+                  />
+                );
+              })}
             </div>
           )}
           {/* 品类筛选 */}
