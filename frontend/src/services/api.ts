@@ -250,6 +250,13 @@ export const priceApi = {
     if (!res.ok) return { dates: [], latest: null };
     return await res.json();
   },
+
+  /** 获取各数据源最新日期（用于显示数据时效） */
+  async getFreshness(): Promise<{ latest: string | null; sources: { key: string; label: string; latest_date: string }[] }> {
+    const res = await fetch(`${API_BASE}/api/prices/sources/freshness`);
+    if (!res.ok) return { latest: null, sources: [] };
+    return await res.json();
+  },
 };
 
 // ═══════════════════════════════════════════════════

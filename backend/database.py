@@ -434,6 +434,19 @@ def get_available_dates(limit: int = 30) -> List[str]:
         return [row['date'] for row in rows]
 
 
+def get_source_latest_dates() -> Dict[str, str]:
+    """获取各数据源的最新日期"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT source, MAX(date) as latest_date FROM prices
+            WHERE source != 'weighted'
+            GROUP BY source
+        """)
+        rows = cursor.fetchall()
+        return {row['source']: row['latest_date'] for row in rows}
+
+
 # ═══════════════════════════════════════════════════════════════
 # 新闻数据操作
 # ═══════════════════════════════════════════════════════════════

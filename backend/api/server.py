@@ -40,6 +40,7 @@ from database import (
     get_prices_by_sku as db_get_trend,
     get_latest_date as db_get_latest_date,
     get_available_dates as db_get_dates,
+    get_source_latest_dates,
     get_news as db_get_news,
     get_knowledge as db_get_knowledge,
     update_knowledge as db_update_knowledge,
@@ -785,6 +786,28 @@ async def get_available_dates():
     return {
         "dates": get_all_price_dates(),
         "latest": get_latest_price_date()
+    }
+
+
+@app.get("/api/prices/sources/freshness")
+async def get_source_freshness():
+    """获取各数据源最新日期，用于前端显示数据时效性"""
+    source_dates = get_source_latest_dates()
+    source_labels = {
+        "cn_down": "羽绒金网",
+        "cfd": "中国羽绒信息网",
+        "downmall": "唐贸羽绒城",
+    }
+    return {
+        "latest": get_latest_price_date(),
+        "sources": [
+            {
+                "key": key,
+                "label": source_labels.get(key, key),
+                "latest_date": source_dates.get(key, ""),
+            }
+            for key in ["cn_down", "cfd", "downmall"]
+        ]
     }
 
 
