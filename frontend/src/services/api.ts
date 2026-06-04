@@ -250,6 +250,25 @@ export const priceApi = {
     if (!res.ok) return { dates: [], latest: null };
     return await res.json();
   },
+
+  /** 获取各数据源最新日期（用于显示数据时效） */
+  async getFreshness(): Promise<{ latest: string | null; sources: { key: string; label: string; latest_date: string }[] }> {
+    const res = await fetch(`${API_BASE}/api/prices/sources/freshness`);
+    if (!res.ok) return { latest: null, sources: [] };
+    return await res.json();
+  },
+
+  /** 获取可用的标准、品类、规格选项（用于品类对比页面的联动选择） */
+  async getOptions(): Promise<{
+    standards: Record<string, Record<string, number[]>>;  // standard -> featherType -> specs
+    rawMaterials: Record<string, string[]>;  // rawType -> regions
+    standardNames: Record<string, string>;
+    featherTypeNames: Record<string, string>;
+  }> {
+    const res = await fetch(`${API_BASE}/api/prices/options`);
+    if (!res.ok) throw new Error('获取选项数据失败');
+    return await res.json();
+  },
 };
 
 // ═══════════════════════════════════════════════════

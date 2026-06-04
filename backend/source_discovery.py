@@ -31,6 +31,10 @@ from database import get_connection
 
 # 种子网站（已知的高质量信息源）
 SEED_SOURCES = [
+    # ─── 金绒网 RSS（高优先级）───
+    {"name": "金绒网", "url": "https://www.golddown.cn/rss.xml", "category": "行业媒体", "source_type": "web", "authority": 92, "collect_method": "rss"},
+
+    # ─── 价格行情源 ───
     {"name": "羽绒金网", "url": "http://www.yrjw.com", "category": "价格行情", "source_type": "web", "authority": 88, "collect_method": "html"},
     {"name": "中国羽绒信息网", "url": "https://www.cfd.com.cn/", "category": "行业协会", "source_type": "web", "authority": 95, "collect_method": "html"},
     {"name": "中国羽绒信息网-最新资讯", "url": "https://www.cfd.com.cn/index.php?s=%2FWeb%2FIndex%2Fthenew.html", "category": "行业协会", "source_type": "web", "authority": 96, "collect_method": "html"},
@@ -53,6 +57,11 @@ SEED_SOURCES = [
 
 WECHAT_SEED_SOURCES = [
     {"name": "中国羽绒工业协会", "url": "wechat://中国羽绒工业协会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 96, "collect_method": "manual_url", "notes": "协会官方公众号，适合通过微信搜一搜/人工投稿URL/合规第三方接口接入。"},
+
+    # ─── 高质量专业公众号（用户精选）───
+    {"name": "曹宗华的羽绒生活", "url": "wechat://曹宗华的羽绒生活", "category": "微信公众号-专业知识", "source_type": "wechat", "authority": 88, "collect_method": "wechat_exporter", "notes": "曹宗华个人公众号，内容基础实用，贴近专业知识库，适合沉淀为知识条目。重点关注羽绒基础知识、选购指南、保养方法等。"},
+    {"name": "绒知道", "url": "wechat://绒知道", "category": "微信公众号-原料分析", "source_type": "wechat", "authority": 90, "collect_method": "wechat_exporter", "notes": "月更深度分析号，内容专业，偏原料端分析。重点关注原料绒价格趋势、供需分析、产业链研究等。"},
+
     {"name": "中国纺织报", "url": "wechat://中国纺织报", "category": "微信公众号-媒体", "source_type": "wechat", "authority": 88, "collect_method": "manual_url", "notes": "权威纺织行业媒体公众号。"},
     {"name": "纺织服装周刊", "url": "wechat://纺织服装周刊", "category": "微信公众号-媒体", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "纺织服装行业综合媒体公众号。"},
     {"name": "中国服装协会", "url": "wechat://中国服装协会", "category": "微信公众号-协会", "source_type": "wechat", "authority": 84, "collect_method": "manual_url", "notes": "下游服装产业政策、品牌、会议动态。"},

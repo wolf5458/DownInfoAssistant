@@ -410,6 +410,86 @@ def get_recent_skus_before(before_date: str, lookback_days: int = 14) -> List[st
         return [row['sku'] for row in cursor.fetchall()]
 
 
+def calculate_fluctuation(
+    sku: str,
+    current_price: float,
+    current_date: str,
+    days_ago: int = 7,
+) -> Optional[float]:
+    """
+    实时计算涨跌幅（不依赖存储的 fluctuation 值）。
+
+    这是解决涨跌幅问题的根本方案：
+    - 不依赖存储的 fluctuation（可能陈旧或为 0）
+    - 实时从数据库获取历史价格计算
+    - 优先使用 weighted 源（最完整），其次使用任意源
+
+    Args:
+        sku: SKU 编码
+        current_price: 当前价格
+        current_date: 当前日期 (YYYY-MM-DD)
+        days_ago: 计算多少天前的涨跌幅 (默认 7 天)
+
+    Returns:
+        涨跌幅百分比，正数表示上涨，负数表示下跌，None 表示无法计算
+    """
+    if not current_price or current_price <= 0:
+        return None
+
+    # 优先从 weighted 源获取历史价格（数据最完整）
+    historical_price = get_price_for_fluctuation(sku, "weighted", current_date, days_ago)
+
+    # 如果 weighted 没有数据，尝试从其他源获取
+    if historical_price is None:
+        # 获取该 SKU 有数据的所有源
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT DISTINCT source FROM prices
+                WHERE sku = ? AND source != 'weighted'
+                ORDER BY source
+            """, (sku,))
+            sources = [row['source'] for row in cursor.fetchall()]
+
+        for source in sources:
+            historical_price = get_price_for_fluctuation(sku, source, current_date, days_ago)
+            if historical_price is not None:
+                break
+
+    if historical_price is None or historical_price <= 0:
+        return None
+
+    # 计算涨跌幅: (current - historical) / historical * 100
+    fluctuation = (current_price - historical_price) / historical_price * 100
+    return round(fluctuation, 1)
+
+
+def batch_calculate_fluctuations(
+    sku_prices: List[Dict],
+    date: str,
+    days_ago: int = 7,
+) -> Dict[str, float]:
+    """
+    批量计算多个 SKU 的涨跌幅。
+
+    Args:
+        sku_prices: SKU 价格列表，每个元素包含 {'sku': str, 'price': float}
+        date: 当前日期
+        days_ago: 计算多少天前的涨跌幅
+
+    Returns:
+        {sku: fluctuation} 字典
+    """
+    result = {}
+    for item in sku_prices:
+        sku = item.get('sku')
+        price = item.get('price') or item.get('unit_price') or item.get('our_price')
+        if sku and price:
+            fluctuation = calculate_fluctuation(sku, price, date, days_ago)
+            result[sku] = fluctuation if fluctuation is not None else 0.0
+    return result
+
+
 def update_fluctuation(sku: str, source: str, date: str, fluctuation: float):
     """更新指定记录的涨跌幅"""
     with get_connection() as conn:
@@ -440,6 +520,19 @@ def get_available_dates(limit: int = 30) -> List[str]:
         """, (limit,))
         rows = cursor.fetchall()
         return [row['date'] for row in rows]
+
+
+def get_source_latest_dates() -> Dict[str, str]:
+    """获取各数据源的最新日期"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT source, MAX(date) as latest_date FROM prices
+            WHERE source != 'weighted'
+            GROUP BY source
+        """)
+        rows = cursor.fetchall()
+        return {row['source']: row['latest_date'] for row in rows}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -658,20 +751,20 @@ def insert_knowledge(data: Dict) -> int:
 
 
 def get_knowledge(category: str = None, limit: int = 100) -> List[Dict]:
-    """获取知识列表"""
+    """获取知识列表（按ID倒序，返回最新条目）"""
     with get_connection() as conn:
         cursor = conn.cursor()
         if category:
             cursor.execute("""
                 SELECT * FROM knowledge
                 WHERE category = ?
-                ORDER BY id ASC
+                ORDER BY id DESC
                 LIMIT ?
             """, (category, limit))
         else:
             cursor.execute("""
                 SELECT * FROM knowledge
-                ORDER BY id ASC
+                ORDER BY id DESC
                 LIMIT ?
             """, (limit,))
         rows = cursor.fetchall()

@@ -1,6 +1,7 @@
 // 数据采集控制页面
 
 import { useEffect, useState } from 'react';
+import { cn } from '../../utils';
 
 interface CollectLog {
   timestamp: string;
@@ -76,6 +77,164 @@ function noticeClass(tone: 'success' | 'warning' | 'error') {
   if (tone === 'error') return 'bg-down/10 text-down border border-down/20';
   if (tone === 'warning') return 'bg-amber-50 text-amber-800 border border-amber-200';
   return 'bg-up/10 text-up border border-up/20';
+}
+
+interface SourceSchedule {
+  key: string;
+  label: string;
+  enabled: boolean;
+  cron: string;
+  description: string;
+}
+
+interface ScheduleConfig {
+  enabled: boolean;
+  last_run: string | null;
+  jobs_running: boolean;
+  jobs: { id: string; name: string; source: string; next_run: string | null }[];
+  sources: SourceSchedule[];
+}
+
+function ScheduleSection() {
+  const [schedule, setSchedule] = useState<ScheduleConfig | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [sources, setSources] = useState<SourceSchedule[]>([]);
+  const [enabled, setEnabled] = useState(true);
+  const token = localStorage.getItem('admin_token') || '';
+
+  const loadSchedule = async () => {
+    try {
+      const res = await fetch('/api/admin/collect/schedule', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      setSchedule(data);
+      setSources(data.sources || []);
+      setEnabled(data.enabled !== false);
+    } catch { /* silent */ }
+  };
+
+  useEffect(() => { loadSchedule(); }, []);
+
+  const updateSourceCron = (key: string, cron: string) => {
+    setSources(prev => prev.map(s => s.key === key ? { ...s, cron } : s));
+  };
+
+  const toggleSource = (key: string) => {
+    setSources(prev => prev.map(s => s.key === key ? { ...s, enabled: !s.enabled } : s));
+  };
+
+  const saveSchedule = async () => {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const sourcesObj: Record<string, { enabled: boolean; cron: string; description: string }> = {};
+      sources.forEach(s => { sourcesObj[s.key] = { enabled: s.enabled, cron: s.cron, description: s.description }; });
+      const res = await fetch('/api/admin/collect/schedule', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sources: sourcesObj, enabled }),
+      });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '保存失败'); }
+      await res.json();
+      setMessage('调度配置已保存');
+      setTimeout(() => setMessage(null), 3000);
+      loadSchedule();
+    } catch (e) { setMessage(e instanceof Error ? e.message : '保存失败'); }
+    finally { setSaving(false); }
+  };
+
+  const runSourceNow = async (sourceKey: string) => {
+    setLoading(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/collect/run?sources=${sourceKey}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '执行失败'); }
+      const data = await res.json();
+      setMessage(data.status === 'success' ? `${sources.find(s => s.key === sourceKey)?.label || sourceKey} 采集完成` : `采集异常: ${data.error || data.status}`);
+      loadSchedule();
+    } catch (e) { setMessage(e instanceof Error ? e.message : '执行失败'); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="bg-surface rounded-lg border border-border p-5">
+      <h2 className="font-heading font-semibold text-text mb-4">自动采集调度</h2>
+      <p className="text-sm text-text-muted mb-4">
+        按数据源独立设置采集节奏：羽绒金网日更、cfd/唐贸周更。各源可独立启用/禁用，也可随时手动触发。
+      </p>
+
+      {message && (
+        <div className={`mb-4 p-3 rounded-lg text-sm ${message.includes('失败') || message.includes('异常') ? 'bg-down/10 text-down' : 'bg-up/10 text-up'}`}>
+          {message}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <label className="flex items-center gap-2 text-sm text-text">
+          <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)}
+            className="rounded border-border text-primary focus:ring-primary" />
+          全局启用调度
+        </label>
+      </div>
+
+      <div className="space-y-4 mb-5">
+        {sources.map((src) => (
+          <div key={src.key} className={cn(
+            "border rounded-lg p-4 transition-fast",
+            src.enabled ? "border-border" : "border-border bg-bg opacity-60"
+          )}>
+            <div className="flex flex-wrap items-center gap-3 mb-2">
+              <span className="font-medium text-text text-sm">{src.label}</span>
+              <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                <input type="checkbox" checked={src.enabled} onChange={() => toggleSource(src.key)}
+                  className="rounded border-border text-primary focus:ring-primary" />
+                启用
+              </label>
+              <span className="text-xs text-text-muted ml-auto">{src.description}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input value={src.cron} onChange={e => updateSourceCron(src.key, e.target.value)}
+                placeholder="cron 表达式，如 0 9 * * 1-5"
+                className="px-3 py-1.5 rounded-md border border-border bg-surface text-xs text-text font-mono focus:outline-none focus:border-primary flex-1 min-w-48" />
+              <button onClick={() => runSourceNow(src.key)} disabled={loading}
+                className="px-3 py-1.5 border border-primary text-primary rounded-md text-xs font-medium hover:bg-primary/5 transition-fast disabled:opacity-50 whitespace-nowrap">
+                立即采集
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={saveSchedule} disabled={saving}
+          className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50">
+          {saving ? '保存中...' : '保存配置'}
+        </button>
+      </div>
+
+      {schedule && (
+        <div className="mt-4 text-xs text-text-muted space-y-1">
+          {schedule.last_run && <div>上次采集: {schedule.last_run}</div>}
+          {schedule.jobs_running && <div>调度器运行中 ({schedule.jobs?.length || 0} 个任务)</div>}
+          {schedule.jobs?.map(j => (
+            <div key={j.id} className="flex items-center gap-2">
+              <span className="text-up">●</span> {j.name}
+              {j.next_run && <span className="opacity-60">下次: {j.next_run}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function handleUnauthorized(res: Response) {
@@ -284,6 +443,9 @@ export function DataCollectPage() {
           </div>
         )}
       </div>
+
+      {/* ── 自动采集调度 ── */}
+      <ScheduleSection />
 
       {/* ── 管道运行记录 ── */}
       {pipelineRuns.length > 0 && (

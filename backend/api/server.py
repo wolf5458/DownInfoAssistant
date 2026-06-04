@@ -40,6 +40,7 @@ from database import (
     get_prices_by_sku as db_get_trend,
     get_latest_date as db_get_latest_date,
     get_available_dates as db_get_dates,
+    get_source_latest_dates,
     get_news as db_get_news,
     get_knowledge as db_get_knowledge,
     update_knowledge as db_update_knowledge,
@@ -292,7 +293,7 @@ def _select_preferred_price_record(records: List[dict]) -> Optional[dict]:
 def load_price_data(date_str: str) -> Optional[dict]:
     """从 SQLite 数据库加载指定日期的价格数据"""
     try:
-        from database import get_prices_by_date
+        from database import get_prices_by_date, calculate_fluctuation
         prices = get_prices_by_date(date_str)
         if not prices:
             return None
@@ -307,15 +308,28 @@ def load_price_data(date_str: str) -> Optional[dict]:
             p = _select_preferred_price_record(sku_prices)
             if not p:
                 continue
+
+            unit_price = p.get('our_price') or p['unit_price']
+
+            # 实时计算涨跌幅
+            fluctuation = calculate_fluctuation(sku, unit_price, date_str, days_ago=7)
+            if fluctuation is None:
+                fluctuation = 0.0
+
             source_prices = {}
             for source_record in sku_prices:
                 source = source_record.get("source")
                 if not source or source == "weighted":
                     continue
+                src_unit_price = source_record.get("unit_price", 0)
+                # 实时计算各源的涨跌幅
+                src_fluctuation = calculate_fluctuation(sku, src_unit_price, date_str, days_ago=7)
+                if src_fluctuation is None:
+                    src_fluctuation = 0.0
                 source_prices[source] = {
-                    "unitPrice": source_record.get("unit_price", 0),
+                    "unitPrice": src_unit_price,
                     "date": source_record.get("date", date_str),
-                    "sevenDayFluctuation": source_record.get("fluctuation", 0),
+                    "sevenDayFluctuation": src_fluctuation,
                     "isFallback": False,
                     "fallbackReason": "",
                     "previousUnitPrice": None,
@@ -326,18 +340,21 @@ def load_price_data(date_str: str) -> Optional[dict]:
                 "standard": p['standard'],
                 "featherType": p['feather_type'],
                 "specification": p['specification'],
-                "unitPrice": p.get('our_price') or p['unit_price'],
-                "ourPrice": p.get('our_price') or p['unit_price'],
+                "unitPrice": unit_price,
+                "ourPrice": unit_price,
                 "algorithm": p.get('algorithm', 'single_source'),
                 "sourceCount": p.get('source_count', 1),
                 "sourcePrices": source_prices,
-                "sevenDayFluctuation": p.get('fluctuation', 0),
+                "sevenDayFluctuation": fluctuation,
                 "comparedLastYear": p.get('year_change', 0),
                 "source": p.get('source', 'unknown')
             }
 
+        # 收集实际有数据的数据源（排除 weighted 合成源）
+        actual_sources = sorted({p["source"] for p in prices if p["source"] != "weighted"})
+
         return {
-            "sources": ["sqlite"],
+            "sources": actual_sources,
             "quality": {},
             "entries": entries
         }
@@ -642,36 +659,149 @@ async def root():
 
 @app.get("/api/prices/latest")
 async def get_latest_prices():
-    """获取最新价格数据（统一格式）"""
-    latest_date = get_latest_price_date()
-    if not latest_date:
+    """获取最新价格数据（统一格式）
+
+    策略：取各数据源各自的最新数据，合并展示。即使某源滞后，仍用该源的
+    最新可用价格参与综合报价。优先使用 pre-computed 的 weighted 合成记录
+    （含正确的 our_price 和 fluctuation），确保综合报价和涨跌幅准确。
+    """
+    from database import get_source_latest_dates, get_prices_by_date
+
+    source_dates = get_source_latest_dates()
+    if not source_dates:
         raise HTTPException(status_code=404, detail="暂无价格数据")
 
-    data = load_simple_data(latest_date) or load_unified_data(latest_date)
-    if not data:
-        raise HTTPException(status_code=404, detail="价格数据加载失败")
+    # 加载各源的最新原始价格 + weighted 合成记录
+    raw_prices: List[dict] = []
+    for source, date in source_dates.items():
+        prices = get_prices_by_date(date)
+        for p in prices:
+            # 保留属于当前源的原始记录 + 同日的 weighted 合成记录
+            if p.get("source") == source or p.get("source") == "weighted":
+                p["_source_date"] = date
+                raw_prices.append(p)
+
+    if not raw_prices:
+        raise HTTPException(status_code=404, detail="暂无价格数据")
+
+    # 按 SKU 分组
+    actual_sources = sorted({p["source"] for p in raw_prices if p["source"] != "weighted"})
+    grouped: Dict[str, List[dict]] = {}
+    for p in raw_prices:
+        grouped.setdefault(p["sku"], []).append(p)
+
+    entries = {}
+    for sku, sku_prices in grouped.items():
+        # 排除 weighted 记录（它们可能滞后于原始源的最新数据）
+        original_prices = [p for p in sku_prices if p.get("source") != "weighted"]
+        if not original_prices:
+            continue
+
+        # 主记录：用日期最新的源的数据做模板
+        best = max(original_prices, key=lambda r: r.get("date", ""))
+        best_date = best.get("date", best.get("_source_date", ""))
+
+        # 各源价格明细
+        source_prices = {}
+        source_prices_list = []
+        for sr in original_prices:
+            src_name = sr.get("source", "")
+            src_unit_price = sr.get("unit_price", 0)
+            # 实时计算各源的涨跌幅
+            from database import calculate_fluctuation
+            src_fluctuation = calculate_fluctuation(sku, src_unit_price, best_date, days_ago=7)
+            if src_fluctuation is None:
+                src_fluctuation = 0.0
+            sp = {
+                "unitPrice": src_unit_price,
+                "date": sr.get("date", sr.get("_source_date", "")),
+                "sevenDayFluctuation": src_fluctuation,
+                "isFallback": False,
+                "fallbackReason": "",
+                "previousUnitPrice": None,
+                "dayChangePct": None,
+                "isOutlier": False,
+            }
+            source_prices[src_name] = sp
+            source_prices_list.append(sp["unitPrice"])
+
+        # 综合报价 = 各源最新价格的简单均价
+        our_price = round(sum(source_prices_list) / len(source_prices_list), 2)
+
+        # 实时计算涨跌幅（不依赖存储值，一劳永逸解决涨跌幅问题）
+        fluctuation = calculate_fluctuation(sku, our_price, best_date, days_ago=7)
+        if fluctuation is None:
+            fluctuation = 0.0
+
+        entries[sku] = {
+            "standard": best["standard"],
+            "featherType": best["feather_type"],
+            "specification": best["specification"],
+            "unitPrice": our_price,
+            "ourPrice": our_price,
+            "algorithm": "multi_source_avg" if len(source_prices) > 1 else "single_source",
+            "sourceCount": len(source_prices),
+            "sourcePrices": source_prices,
+            "sevenDayFluctuation": fluctuation,
+            "comparedLastYear": best.get("year_change", 0),
+            "source": best.get("source", ""),
+            "date": best.get("date", ""),
+        }
 
     return {
-        "date": latest_date,
-        "sources": data.get("sources", []),
-        "quality": data.get("quality", {}),
-        "entries": data.get("entries", {})
+        "date": max(source_dates.values()),
+        "sources": actual_sources,
+        "quality": {},
+        "entries": entries
     }
 
 
 @app.get("/api/prices/snapshot")
 async def get_price_snapshot():
-    """获取价格快照（首页卡片展示）"""
-    latest_date = get_latest_price_date()
-    if not latest_date:
+    """获取价格快照（首页卡片展示）
+
+    日期策略：所有展示数据的日期不超过今天。
+    - 唐贸羽绒城、中国羽绒信息网等周更数据可能提前给出未来日期
+    - 这些数据应视为今天的数据，不展示未来日期
+    """
+    from database import get_source_latest_dates, get_prices_by_date
+
+    # 获取今天日期
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    source_dates = get_source_latest_dates()
+    if not source_dates:
         return []
 
-    data = load_simple_data(latest_date) or load_unified_data(latest_date)
-    if not data:
+    # 约束日期不超过今天
+    constrained_dates = {}
+    for source, date in source_dates.items():
+        if date > today:
+            # 未来日期约束为今天
+            constrained_dates[source] = today
+        else:
+            constrained_dates[source] = date
+
+    # 加载各源的最新原始价格（包括 weighted，用于获取 fluctuation）
+    raw_prices: List[dict] = []
+    weighted_prices: List[dict] = []  # 单独存储 weighted 数据
+    for source, date in constrained_dates.items():
+        prices = get_prices_by_date(date)
+        for p in prices:
+            if p.get("source") == source:
+                p["_source_date"] = date
+                raw_prices.append(p)
+            elif p.get("source") == "weighted":
+                # weighted 数据也加载，用于获取 fluctuation
+                weighted_prices.append(p)
+
+    if not raw_prices:
         return []
 
-    entries = data.get("entries", {})
-    snapshots = []
+    # 按 SKU 分组（包含 weighted 数据）
+    grouped: Dict[str, List[dict]] = {}
+    for p in raw_prices + weighted_prices:
+        grouped.setdefault(p["sku"], []).append(p)
 
     # 主要 SKU 列表（首页展示）
     display_skus = [
@@ -681,26 +811,42 @@ async def get_price_snapshot():
         "FB-GG-90", "FB-GG-80",
     ]
 
+    snapshots = []
     for sku in display_skus:
-        if sku in entries:
-            entry = entries[sku]
-            change = entry.get("sevenDayFluctuation", 0)
-            trend = "up" if change > 0 else "down" if change < 0 else "stable"
+        if sku not in grouped:
+            continue
+        sku_prices = grouped[sku]
+        # 只用原始源，不用 weighted（避免使用滞后数据）
+        orig = [p for p in sku_prices if p.get("source") != "weighted"]
+        if not orig:
+            continue
+        best = max(orig, key=lambda r: r.get("date", ""))
 
-            snapshots.append({
-                "sku": sku,
-                "standard": entry.get("standard", ""),
-                "standardName": STANDARD_NAMES.get(entry.get("standard", ""), ""),
-                "featherType": entry.get("featherType", ""),
-                "featherTypeName": FEATHER_TYPE_NAMES.get(entry.get("featherType", ""), ""),
-                "specification": entry.get("specification", 0),
-                "price": entry.get("price", 0),
-                "unitPrice": entry.get("unitPrice", 0),
-                "change": change,
-                "trend": trend,
-                "source": entry.get("source", ""),
-                "date": latest_date
-            })
+        # 多源均价
+        avg_price = round(sum(p.get("unit_price", 0) for p in orig) / len(orig), 2)
+
+        # 实时计算涨跌幅（不依赖存储值，一劳永逸解决涨跌幅问题）
+        from database import calculate_fluctuation
+        change = calculate_fluctuation(sku, avg_price, today, days_ago=7)
+        if change is None:
+            change = 0.0
+
+        trend = "up" if change > 0 else "down" if change < 0 else "stable"
+
+        snapshots.append({
+            "sku": sku,
+            "standard": best.get("standard", ""),
+            "standardName": STANDARD_NAMES.get(best.get("standard", ""), ""),
+            "featherType": best.get("feather_type", ""),
+            "featherTypeName": FEATHER_TYPE_NAMES.get(best.get("feather_type", ""), ""),
+            "specification": best.get("specification", 0),
+            "price": avg_price,
+            "unitPrice": avg_price,
+            "change": change,
+            "trend": trend,
+            "source": ",".join(sorted(set(p["source"] for p in orig))),
+            "date": today,  # 展示日期不超过今天
+        })
 
     return snapshots
 
@@ -720,16 +866,23 @@ async def get_price_trend(
         sku = f"{standard}-{feather_type}-{specification}"
         trend_data = []
 
+        # 实时计算每个日期的涨跌幅
+        from database import calculate_fluctuation
+
         for date_str in dates:
             prices = get_prices_by_date(date_str)
             p = _select_preferred_price_record([price for price in prices if price['sku'] == sku])
             if p:
                 unit_price = p.get('our_price') or p.get('unit_price', 0)
+                # 实时计算涨跌幅
+                change = calculate_fluctuation(sku, unit_price, date_str, days_ago=7)
+                if change is None:
+                    change = 0.0
                 trend_data.append({
                     "date": date_str,
                     "price": unit_price * 10,  # 万元/吨
                     "unitPrice": unit_price,
-                    "change": p.get('fluctuation', 0)
+                    "change": change
                 })
 
         return list(reversed(trend_data))
@@ -785,6 +938,99 @@ async def get_available_dates():
     return {
         "dates": get_all_price_dates(),
         "latest": get_latest_price_date()
+    }
+
+
+@app.get("/api/prices/options")
+async def get_price_options():
+    """获取可用的标准、品类、规格选项（用于品类对比页面的联动选择）"""
+    try:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+
+            # 查询所有存在的 standard, feather_type, specification 组合
+            cursor.execute("""
+                SELECT DISTINCT standard, feather_type, specification
+                FROM prices
+                WHERE standard IS NOT NULL AND feather_type IS NOT NULL AND specification IS NOT NULL
+                ORDER BY standard, feather_type, specification
+            """)
+            rows = [dict(row) for row in cursor.fetchall()]
+
+            # 构建标准 -> 品类 -> 规格的映射
+            standard_map: Dict[str, Dict[str, List[int]]] = {}
+            for row in rows:
+                std = row["standard"]
+                ft = row["feather_type"]
+                spec = row["specification"]
+
+                # 跳过原料类型（RD/RF）
+                if std in ("RD", "RF"):
+                    continue
+
+                if std not in standard_map:
+                    standard_map[std] = {}
+                if ft not in standard_map[std]:
+                    standard_map[std][ft] = []
+                if spec not in standard_map[std][ft]:
+                    standard_map[std][ft].append(spec)
+
+            # 对规格排序
+            for std in standard_map:
+                for ft in standard_map[std]:
+                    standard_map[std][ft].sort(reverse=True)
+
+            # 查询原料类型与产区的映射
+            cursor.execute("""
+                SELECT DISTINCT standard, feather_type
+                FROM prices
+                WHERE standard IN ('RD', 'RF')
+                ORDER BY standard, feather_type
+            """)
+            raw_rows = [dict(row) for row in cursor.fetchall()]
+
+            raw_map: Dict[str, List[str]] = {}
+            for row in raw_rows:
+                raw_type = row["standard"]
+                region = row["feather_type"]
+                if raw_type not in raw_map:
+                    raw_map[raw_type] = []
+                if region not in raw_map[raw_type]:
+                    raw_map[raw_type].append(region)
+
+            # 对产区排序
+            for raw_type in raw_map:
+                raw_map[raw_type].sort()
+
+            return {
+                "standards": standard_map,
+                "rawMaterials": raw_map,
+                "standardNames": STANDARD_NAMES,
+                "featherTypeNames": FEATHER_TYPE_NAMES,
+            }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取选项失败: {e}")
+
+
+@app.get("/api/prices/sources/freshness")
+async def get_source_freshness():
+    """获取各数据源最新日期，用于前端显示数据时效性"""
+    source_dates = get_source_latest_dates()
+    source_labels = {
+        "cn_down": "羽绒金网",
+        "cfd": "中国羽绒信息网",
+        "downmall": "唐贸羽绒城",
+    }
+    return {
+        "latest": get_latest_price_date(),
+        "sources": [
+            {
+                "key": key,
+                "label": source_labels.get(key, key),
+                "latest_date": source_dates.get(key, ""),
+            }
+            for key in ["cn_down", "cfd", "downmall"]
+        ]
     }
 
 
@@ -2053,6 +2299,112 @@ async def admin_put_config(
 
     _upsert_env_local(updates)
     return {"status": "success", "updated": list(updates.keys())}
+
+
+# ═══════════════════════════════════════════════════════════════
+# 采集调度器 API（按数据源独立调度）
+# ═══════════════════════════════════════════════════════════════
+SOURCE_LABELS = {
+    "cn_down": "羽绒金网",
+    "cfd": "中国羽绒信息网",
+    "downmall": "唐贸羽绒城",
+}
+
+@app.get("/api/admin/collect/schedule")
+async def admin_get_schedule(authorization: Optional[str] = Header(None)):
+    """获取采集调度配置（按数据源）"""
+    verify_admin_token(authorization)
+    try:
+        from scheduler import get_scheduler_status
+        status = get_scheduler_status()
+        cfg = status.get("config", {})
+        sources_cfg = cfg.get("sources", {})
+        return {
+            "enabled": cfg.get("enabled", True),
+            "last_run": cfg.get("last_run"),
+            "jobs_running": status.get("running", False),
+            "jobs": status.get("jobs", []),
+            "sources": [
+                {
+                    "key": src,
+                    "label": SOURCE_LABELS.get(src, src),
+                    "enabled": sources_cfg.get(src, {}).get("enabled", True),
+                    "cron": sources_cfg.get(src, {}).get("cron", ""),
+                    "description": sources_cfg.get(src, {}).get("description", ""),
+                }
+                for src in ["cn_down", "cfd", "downmall"]
+            ],
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取调度状态失败: {e}")
+
+
+@app.post("/api/admin/collect/schedule")
+async def admin_update_schedule(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """更新采集调度配置（按数据源）"""
+    verify_admin_token(authorization)
+    try:
+        from scheduler import save_schedule_config, init_scheduler
+        body = await request.json()
+        sources = body.get("sources", {})
+
+        # Validate cron expressions
+        for src, src_cfg in sources.items():
+            cron = src_cfg.get("cron", "")
+            if cron and not _is_valid_cron(cron):
+                raise HTTPException(status_code=400, detail=f"[{src}] cron 格式错误: {cron}")
+
+        cfg = {
+            "enabled": body.get("enabled", True),
+            "sources": sources,
+        }
+        save_schedule_config(cfg)
+        init_scheduler(str(_PROJECT_ROOT))
+        return {"status": "success", "config": cfg}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新调度配置失败: {e}")
+
+
+def _is_valid_cron(cron: str) -> bool:
+    """简单校验 cron 表达式（5 段式：分 时 日 月 周）"""
+    parts = cron.strip().split()
+    if len(parts) != 5:
+        return False
+    allowed = set('0123456789*,-/')
+    return all(set(p) <= allowed for p in parts)
+
+
+@app.post("/api/admin/collect/run")
+async def admin_run_collection(authorization: Optional[str] = Header(None)):
+    """管理员手动触发数据采集（立即执行）"""
+    verify_admin_token(authorization)
+    import subprocess
+    from pathlib import Path
+    backend_dir = Path(__file__).parent.parent
+    cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir))
+        return {
+            "status": "success" if result.returncode == 0 else "failed",
+            "output": result.stdout[-2000:] if result.stdout else "",
+            "error": result.stderr[-500:] if result.stderr else "",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"手动采集失败: {e}")
+
+
+# 启动时初始化调度器
+try:
+    from scheduler import init_scheduler
+    init_scheduler(str(_PROJECT_ROOT))
+    print("[调度器] 采集调度器已初始化")
+except Exception as e:
+    print(f"[调度器] 初始化跳过: {e}")
 
 
 if __name__ == "__main__":

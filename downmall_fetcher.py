@@ -57,23 +57,23 @@ RAW_DOWN_REGIONS = {
     "gx": "广西",
 }
 
-# 原料绒字段映射（type=4 白鸭, index=2），经 POST 实测
-# API 返回字段名 -> 产区名
+# 原料绒字段映射（type=4 白鸭, index=2）
+# 根据唐贸羽绒城 API 实际数据，原料绒产区为：台前、贵港
 RAW_DOWN_FIELD_MAP = {
-    "hnylrpriceList": "湖南",
-    "scylrpriceList": "四川",
     "tqylrpriceList": "台前",
     "ggylrpriceList": "贵港",
-    "gdylrpriceList": "广东",
-    "jsylrpriceList": "江苏",
 }
 
-# 原料毛字段映射（type=3 灰鸭, index=3），经 POST 实测
+# 原料毛字段映射（type=4 白鸭, index=3）
+# 根据唐贸羽绒城 API 实际数据，原料毛产区为：山东、广东、徐州
 RAW_FEATHER_FIELD_MAP = {
-    "gzylrpriceList": "广州",
-    "ylrpriceList": "山东",
-    "xzylmpriceList": "徐州",
+    "ylrpriceList": "山东",      # 无前缀 = 山东
+    "gzylrpriceList": "广东",    # gz = 广东
+    "xzylmpriceList": "徐州",    # xz = 徐州
 }
+
+# 原料数据使用的 bird_type（必须用白鸭 type=4）
+RAW_MATERIAL_BIRD_TYPE = "4"
 
 
 def _post_price_data(bird_type, index, retries=3):
@@ -192,7 +192,7 @@ def fetch_all_history():
 
     # 采集原料绒历史数据（使用 type=4 白鸭, index=2）
     print("  → 获取原料绒历史数据...")
-    raw_down_data = _post_price_data("4", index=2)
+    raw_down_data = _post_price_data(RAW_MATERIAL_BIRD_TYPE, index=2)
     if raw_down_data:
         rd_dates = raw_down_data.get("bjsjList", [])
         if len(rd_dates) > len(result["date_series"]):
@@ -221,9 +221,9 @@ def fetch_all_history():
         print("    ✗ [downmall] 原料绒获取失败")
     time.sleep(0.5)
 
-    # 采集原料毛历史数据（使用 type=3 灰鸭, index=3）
+    # 采集原料毛历史数据（使用 type=4 白鸭, index=3）
     print("  → 获取原料毛历史数据...")
-    raw_feather_data = _post_price_data("3", index=3)
+    raw_feather_data = _post_price_data(RAW_MATERIAL_BIRD_TYPE, index=3)
     if raw_feather_data:
         rf_dates = raw_feather_data.get("bjsjList", [])
         if len(rf_dates) > len(result["date_series"]):

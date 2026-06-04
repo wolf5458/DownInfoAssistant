@@ -36,18 +36,15 @@ export function SettingsPage() {
           </div>
         </div>
 
-        {/* 数据更新 */}
+        {/* 数据更新说明 */}
         <div className="p-5 flex items-center justify-between">
           <div>
-            <h3 className="font-heading font-semibold text-text">数据更新频率</h3>
-            <p className="text-sm text-text-muted mt-1">价格数据自动刷新间隔</p>
+            <h3 className="font-heading font-semibold text-text">数据更新</h3>
+            <p className="text-sm text-text-muted mt-1">价格数据每日更新一次，来自羽绒金网、中国羽绒信息网、唐贸羽绒城等权威渠道</p>
           </div>
-          <select className="px-4 py-2 rounded-md border border-border bg-surface text-text text-sm">
-            <option>每 5 分钟</option>
-            <option>每 15 分钟</option>
-            <option>每 30 分钟</option>
-            <option>每小时</option>
-          </select>
+          <div className="text-sm text-text-secondary">
+            每日更新
+          </div>
         </div>
       </div>
 

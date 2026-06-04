@@ -168,17 +168,109 @@ CFD_CATEGORY_MAP = {
     "羽绒知识": "专业知识",
 }
 
-PRICE_UP_WORDS = ["涨价", "上涨", "走高", "偏强", "供给偏紧", "需求增长", "出口增长"]
-PRICE_DOWN_WORDS = ["降价", "下跌", "走弱", "偏弱", "需求疲软", "库存高", "供应增加"]
+PRICE_UP_WORDS = ["涨价", "上涨", "走高", "偏强", "供给偏紧", "供应紧张", "紧缺", "需求增长", "出口增长", "成本上升", "供不应求"]
+PRICE_DOWN_WORDS = ["降价", "下跌", "走弱", "偏弱", "需求疲软", "库存高", "供应增加", "供过于求", "过剩"]
 MAX_NEWS_AGE_DAYS = int(os.getenv("MAX_NEWS_AGE_DAYS", "180"))
 DEFAULT_FRESH_HOURS = int(os.getenv("NEWS_FRESH_HOURS", "48"))
 
 
 def _clean_text(text: str) -> str:
+    """Remove HTML tags and normalize whitespace."""
     text = re.sub(r"<[^>]+>", " ", text or "")
     text = unescape(text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
+
+
+def _deduplicate_sentences(text: str) -> str:
+    """Remove duplicate sentences while preserving order.
+
+    Handles the common issue where source content has repeated sentences.
+    Also handles duplicates separated by Chinese semicolons (金绒网 pattern).
+    Note:
+    - We don't use English period (.) because it would break decimal numbers
+      like "14.2%" into "14." and "2%".
+    """
+    if not text:
+        return ""
+
+    # Normalize whitespace first
+    text = re.sub(r"\s+", " ", text).strip()
+
+    # Step 1: Deduplicate clauses separated by Chinese semicolon + space
+    # This handles the 金绒网 pattern: "clause； clause；" and suffix duplicates
+    if "； " in text:
+        parts = text.split("；")
+        seen_parts = set()
+        unique_parts = []
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+
+            # Check for exact duplicate
+            if part in seen_parts:
+                continue
+
+            # Check if this part is a suffix of a previous part (copy-paste error)
+            is_suffix = False
+            for prev in unique_parts:
+                if prev.endswith(part) and len(part) < len(prev):
+                    is_suffix = True
+                    break
+
+            if not is_suffix:
+                seen_parts.add(part)
+                unique_parts.append(part)
+
+        text = "；".join(unique_parts)
+        if not text.endswith("；") and not text.endswith("。"):
+            text += "；"
+
+    # Step 2: Split by Chinese sentence endings for sentence-level dedup
+    sentences = re.split(r'(?<=[。！？])\s*', text)
+
+    seen = set()
+    unique = []
+    for sent in sentences:
+        sent = sent.strip()
+        if not sent:
+            continue
+        if sent not in seen:
+            seen.add(sent)
+            unique.append(sent)
+
+    return "".join(unique)
+
+
+def _clean_content(text: str, max_len: int = 2000) -> str:
+    """Clean content for storage: remove duplicates, fix entities, normalize.
+
+    Args:
+        text: Raw content text
+        max_len: Maximum length to store (default 2000 chars)
+
+    Returns:
+        Cleaned content ready for storage
+    """
+    if not text:
+        return ""
+
+    # Clean HTML entities and tags
+    text = _clean_text(text)
+
+    # Remove duplicate sentences
+    text = _deduplicate_sentences(text)
+
+    # Truncate if needed
+    if len(text) > max_len:
+        text = text[:max_len]
+        # Try to end at a sentence boundary
+        last_period = max(text.rfind("。"), text.rfind("！"), text.rfind("？"), text.rfind("."))
+        if last_period > max_len * 0.8:
+            text = text[:last_period + 1]
+
+    return text
 
 
 def _parse_date(value: str, default_today: bool = False) -> str:
@@ -437,6 +529,11 @@ def score_article(item: Dict) -> Dict:
     direct_score = min(55, len(direct_hits) * 15)
     context_score = min(18, len(context_hits) * 6)
     authority_score = int(item.get("authority", 0))
+
+    # 微信公众号来源给予默认高权威度
+    if not authority_score and "微信公众号" in source_name:
+        authority_score = 80
+
     if not core_hits:
         authority_score = min(authority_score, 24)
     recency = _recency_score(item.get("published_at", ""))
@@ -455,6 +552,8 @@ def score_article(item: Dict) -> Dict:
 
 def classify_event(item: Dict, score: Dict) -> Dict:
     text = f"{item.get('title', '')} {item.get('summary', '')}"
+    title_text = item.get('title', '').rstrip()
+
     if any(word in text for word in PRICE_UP_WORDS):
         direction = "利多"
     elif any(word in text for word in PRICE_DOWN_WORDS):
@@ -479,7 +578,16 @@ def classify_event(item: Dict, score: Dict) -> Dict:
         event_type = "行情价格"
     elif any(kw in text for kw in ["出口", "进口", "订单", "需求", "消费"]):
         event_type = "供需贸易"
-    elif any(kw in text for kw in ["检测", "工艺", "技术", "蓬松度"]):
+    elif any(kw in text for kw in [
+        # 检测技术类
+        "检测", "工艺", "技术", "蓬松度",
+        # 基础知识类（适配"曹宗华的羽绒生活"等科普公众号）
+        "如何", "什么是", "怎样", "为什么", "科普", "百科",
+        "选购", "选择", "保养", "清洗", "洗涤", "护理",
+        "区别", "对比", "比较", "指南", "攻略", "技巧",
+        # 专业问答类
+        "企业常问", "常见问题", "问答", "交流", "问题",
+    ]) or title_text.endswith('?') or title_text.endswith('？'):
         event_type = "专业知识"
     else:
         event_type = "行业动态"
@@ -590,11 +698,13 @@ def read_feed_items(feed_sources: Iterable[Dict]) -> List[Dict]:
             for entry in feed.entries[:30]:
                 link = canonicalize_url(_normalize_feed_link(entry.get("link", "")))
                 entry_source = entry.get("news_source") or source.get("name", feed.feed.get("title", "RSS"))
+                raw_summary = entry.get("summary", "")
                 items.append({
                     "title": _clean_text(entry.get("title", "")),
                     "url": link,
                     "source": entry_source,
-                    "summary": _clean_text(entry.get("summary", "")),
+                    "summary": _clean_content(raw_summary, max_len=500),
+                    "content": _clean_content(raw_summary, max_len=2000),
                     "published_at": _parse_date(entry.get("published", "") or entry.get("updated", ""), default_today=False),
                     "authority": source.get("authority", 8),
                     "channel": "rss",
@@ -800,6 +910,114 @@ def read_wechat_search_items(queries: Optional[Iterable[str]] = None, max_per_qu
                 added += 1
         except Exception as e:
             print(f"[信息采集] 微信公开搜索读取失败 {query}: {e}")
+
+    return items
+
+
+def read_wechat_exporter_items(
+    account_names: Optional[Iterable[str]] = None,
+    max_per_account: int = 15,
+    max_age_days: int = MAX_NEWS_AGE_DAYS,
+    download_content: bool = True,
+) -> List[Dict]:
+    """通过 wechat-article-exporter 获取公众号文章（自动化采集）。
+
+    Args:
+        account_names: 要采集的公众号名称列表，为空则从 news_sources 表获取
+        max_per_account: 每个公众号最多获取文章数
+        max_age_days: 最大文章天数
+        download_content: 是否下载全文内容
+
+    Returns:
+        文章列表
+    """
+    try:
+        from wechat_exporter_client import (
+            WechatArticleExporterClient,
+            WechatExporterUnavailable,
+            get_exporter_config,
+            parse_exporter_article_date,
+        )
+    except ImportError:
+        print("[信息采集] wechat_exporter_client 未安装")
+        return []
+
+    config = get_exporter_config()
+    if not config:
+        print("[信息采集] 未配置 WECHAT_EXPORTER_AUTH_KEY，跳过公众号采集")
+        return []
+
+    try:
+        client = WechatArticleExporterClient(config)
+    except WechatExporterUnavailable as e:
+        print(f"[信息采集] wechat-article-exporter 不可用: {e}")
+        return []
+
+    items = []
+
+    # 获取要采集的公众号列表
+    if account_names is None:
+        from source_discovery import get_active_collect_sources, init_source_table
+        init_source_table()
+        sources = get_active_collect_sources(source_type="wechat", collect_method="wechat_exporter")
+        account_names = [s["name"] for s in sources]
+
+    for account_name in account_names or []:
+        try:
+            # 查找公众号
+            account = client.find_best_account(account_name)
+            if not account:
+                print(f"[信息采集] 未找到公众号: {account_name}")
+                continue
+
+            fakeid = account.get("fakeid")
+            nickname = account.get("nickname", account_name)
+
+            # 获取文章列表
+            articles = client.list_articles(fakeid, begin=0, size=max_per_account)
+
+            for article in articles:
+                title = _clean_text(article.get("title", ""))
+                url = article.get("link") or article.get("url", "")  # link 是微信文章URL
+                if not title or not url:
+                    continue
+
+                published_at = parse_exporter_article_date(article)
+                if not _is_recent_enough(published_at, max_age_days=max_age_days):
+                    continue
+
+                raw_digest = article.get("digest", "")
+                summary = _clean_content(raw_digest, max_len=500)
+
+                # 可选：下载全文
+                content = ""
+                if download_content and os.getenv("WECHAT_EXPORTER_DOWNLOAD_CONTENT", "1") == "1":
+                    try:
+                        raw_content = client.download_text(url)
+                        content = _clean_content(raw_content, max_len=2000)
+                        if not summary and content:
+                            summary = _clean_content(raw_content[:300], max_len=300)
+                    except Exception:
+                        pass
+                else:
+                    content = _clean_content(raw_digest, max_len=2000)
+
+                items.append({
+                    "title": title,
+                    "url": canonicalize_url(url),
+                    "source": f"微信公众号-{nickname}",
+                    "summary": summary,
+                    "content": content,
+                    "published_at": published_at,
+                    "authority": 85,  # 公众号默认权威度
+                    "channel": "wechat_exporter",
+                    "date_verified": True,
+                })
+
+            print(f"[信息采集] 公众号 {nickname}: 获取 {len(articles)} 篇文章")
+
+        except Exception as e:
+            print(f"[信息采集] 公众号 {account_name} 采集失败: {e}")
 
     return items
 
@@ -1093,6 +1311,7 @@ def collect_information(
     use_feeds: bool = True,
     use_html: bool = True,
     use_wechat_search: bool = True,
+    use_wechat_exporter: bool = True,
     use_ai: bool = True,
     ai_limit: int = 12,
     limit: int = 30,
@@ -1111,6 +1330,8 @@ def collect_information(
         raw_items.extend(read_html_source_items(get_configured_html_sources(), max_age_days=max_age_days))
     if use_wechat_search:
         raw_items.extend(read_wechat_search_items())
+    if use_wechat_exporter:
+        raw_items.extend(read_wechat_exporter_items(max_age_days=max_age_days))
 
     existing_hashes = get_existing_hashes()
     candidates = []
@@ -1222,6 +1443,7 @@ def collect_fresh_information(
         use_feeds=True,
         use_html=True,
         use_wechat_search=True,
+        use_wechat_exporter=True,
         use_ai=use_ai,
         ai_limit=int(os.getenv("NEWS_AI_ENRICH_LIMIT", "12")),
         limit=limit,
@@ -1330,13 +1552,27 @@ _KNOWLEDGE_MARKERS = [
     "标准", "政策", "法规", "认证", "检测方法", "工艺",
     "蓬松度", "含绒量", "绒子", "国标", "团体标准", "新国标",
     "技术规范", "操作规程", "实施细则",
+    # 基础知识标记（适配"曹宗华的羽绒生活"等科普类公众号）
+    "如何", "什么是", "怎样", "为什么", "科普", "百科",
+    "选购", "选择", "挑选", "保养", "清洗", "洗涤", "护理",
+    "区别", "对比", "比较", "优缺点", "利弊",
+    "指南", "攻略", "方法", "技巧", "常识", "知识",
+    # 专业问答标记
+    "企业常问", "常见问题", "问答", "交流",
+    # 问号结尾（问答类文章）
 ]
 
 
 def _has_knowledge_marker(title: str) -> bool:
     if not title:
         return False
-    return any(marker in title for marker in _KNOWLEDGE_MARKERS)
+    # 检查关键词
+    if any(marker in title for marker in _KNOWLEDGE_MARKERS):
+        return True
+    # 问号结尾（问答类知识文章）
+    if title.rstrip().endswith('?') or title.rstrip().endswith('？'):
+        return True
+    return False
 
 
 def _knowledge_exists(title: str, source_url: str = "") -> bool:

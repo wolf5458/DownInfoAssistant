@@ -28,6 +28,35 @@ const categoryStyles: Record<string, string> = {
 
 const defaultCategoryStyle = 'bg-border text-text-secondary border-border';
 
+/**
+ * 格式化知识内容为段落列表
+ */
+function formatKnowledgeContent(content: string): string[] {
+  if (!content) return [];
+
+  // 先按换行分割
+  let paragraphs = content.split(/\n+/).map(p => p.trim()).filter(Boolean);
+
+  // 如果只有一段（没有换行），则按句号分割
+  if (paragraphs.length === 1 && paragraphs[0].length > 100) {
+    const sentences = paragraphs[0].split(/(?<=[。！？])\s*/);
+    paragraphs = [];
+
+    let current = '';
+    for (const sentence of sentences) {
+      current += sentence;
+      // 每2-3个句子组成一段
+      if (current.length >= 80 || (current.endsWith('。') && current.length > 50)) {
+        paragraphs.push(current);
+        current = '';
+      }
+    }
+    if (current) paragraphs.push(current);
+  }
+
+  return paragraphs.filter(p => p.length > 0);
+}
+
 export function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('全部');
@@ -43,7 +72,7 @@ export function KnowledgePage() {
     async function loadKnowledge() {
       setLoading(true);
       try {
-        const items = await knowledgeApi.getList({ limit: 7 });
+        const items = await knowledgeApi.getList({ limit: 50 });
         setKnowledge(items);
       } catch (error) {
         console.error('加载知识数据失败:', error);
@@ -114,6 +143,9 @@ export function KnowledgePage() {
           ))
         ) : filteredKnowledge.map((item) => {
           const catStyle = categoryStyles[item.category] || defaultCategoryStyle;
+          const paragraphs = formatKnowledgeContent(item.content);
+          const isExpanded = expandedId === item.id;
+
           return (
             <article
               key={item.id}
@@ -121,7 +153,7 @@ export function KnowledgePage() {
             >
               <div
                 className="p-5 cursor-pointer hover:bg-primary/4 transition-fast"
-                onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+                onClick={() => setExpandedId(isExpanded ? null : item.id)}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
@@ -151,7 +183,7 @@ export function KnowledgePage() {
                     )}
                   </div>
                   <svg
-                    className={`w-5 h-5 text-text-muted transition-transform flex-shrink-0 ${expandedId === item.id ? 'rotate-180' : ''}`}
+                    className={`w-5 h-5 text-text-muted transition-transform flex-shrink-0 ${isExpanded ? 'rotate-180' : ''}`}
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -162,10 +194,14 @@ export function KnowledgePage() {
               </div>
 
               {/* 展开内容 */}
-              {expandedId === item.id && (
+              {isExpanded && (
                 <div className="px-5 pb-5 border-t border-border">
-                  <div className="pt-4 text-sm text-text-secondary leading-relaxed whitespace-pre-line">
-                    {item.content}
+                  <div className="pt-4 space-y-3">
+                    {paragraphs.map((para, idx) => (
+                      <p key={idx} className="text-sm text-text-secondary leading-relaxed">
+                        {para}
+                      </p>
+                    ))}
                   </div>
                   {item.updatedAt && (
                     <div className="mt-4 text-xs text-text-muted">

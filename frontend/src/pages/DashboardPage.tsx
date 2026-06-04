@@ -67,10 +67,15 @@ export function DashboardPage() {
   const [trendFeatherType, setTrendFeatherType] = useState<'WG' | 'WD' | 'GG' | 'GD'>('WD');
   const [trendSpec, setTrendSpec] = useState<95 | 90 | 80 | 70>(90);
 
+  // 数据源时效信息
+  const [sourceDates, setSourceDates] = useState<{ key: string; label: string; latest_date: string }[]>([]);
+  const [fetchTime, setFetchTime] = useState<string>('');
+
   // 加载价格数据
   useEffect(() => {
     async function loadPriceData() {
       setLoading(true);
+      setFetchTime(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }));
       try {
         // 从后端 API 加载数据
         const result = await priceApi.getLatest();
@@ -78,6 +83,14 @@ export function DashboardPage() {
           setPriceDate(result.date);
           setDataSources(result.sources || []);
           setQualityScore(result.quality?.overall_score || 0);
+
+          // 加载各数据源时效
+          try {
+            const freshness = await priceApi.getFreshness();
+            if (freshness.sources.length) {
+              setSourceDates(freshness.sources);
+            }
+          } catch { /* freshness 非关键 */ }
           processUnifiedData(result.entries, result.date);
         }
       } catch (error) {
@@ -449,15 +462,18 @@ export function DashboardPage() {
 
       {/* Hero: 价格快照 */}
       <section className="bg-surface rounded-lg border border-border p-6 md:p-8 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-2 mb-2">
-          <div>
-            <h1 className="font-display text-2xl md:text-3xl text-text tracking-tight">今日行情快照</h1>
-            <p className="text-sm text-text-muted mt-1">
-              {priceDate || '加载中...'} · 数据来源: {dataSources.map(s => SOURCE_SHORT[s] || s).join(' + ') || '羽金'}
-              {qualityScore > 0 && <span className="ml-2 text-primary">质量评分 {qualityScore}%</span>}
+        <div className="flex flex-col gap-1 mb-2">
+          <h1 className="font-display text-2xl md:text-3xl text-text tracking-tight">今日行情快照</h1>
+          <p className="text-sm text-text-muted">
+            {priceDate || '加载中...'} · 数据来源: {dataSources.map(s => SOURCE_SHORT[s] || s).join(' + ') || '羽金'}
+            {qualityScore > 0 && <span className="ml-2 text-primary">质量评分 {qualityScore}%</span>}
+          </p>
+          {sourceDates.length > 0 && (
+            <p className="text-xs text-text-muted">
+              数据更新: {sourceDates.map(s => `${s.label} ${s.latest_date}`).join(' | ')}
+              {fetchTime && <span className="ml-2 opacity-60">页面加载于 {fetchTime}</span>}
             </p>
-          </div>
-          <span className="text-xs text-text-muted">更新于 {new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+          )}
         </div>
         <div className="mb-4 p-3 rounded-lg bg-primary/5 border border-primary/10">
           <p className="text-sm text-text-secondary">
@@ -681,7 +697,7 @@ export function DashboardPage() {
 
         return displayEntries.length > 0 ? (
           <div className="space-y-3">
-            <DataTable entries={displayEntries} />
+            <DataTable entries={displayEntries} allEntries={tableEntries} />
             {hasMore && (
               <div className="flex justify-end">
                 <a

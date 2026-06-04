@@ -37,6 +37,91 @@ function extractInlineImages(content: string): string[] {
   return matches ? Array.from(new Set(matches)).slice(0, 4) : [];
 }
 
+/**
+ * 智能格式化内容：
+ * 1. 移除重复的句子或段落
+ * 2. 按语义分割段落（句号后跟空格或换行）
+ * 3. 保持合理的段落长度
+ */
+function formatContent(content: string): string[] {
+  if (!content) return [];
+
+  // 先清理多余空白
+  const text = content.replace(/\s+/g, ' ').trim();
+
+  // 分割为句子（只用中文句号、感叹号、问号作为分隔符）
+  // 注意：
+  // 1. 不用英文句号，因为小数点(14.2%)会被误判
+  // 2. 不用中文分号，因为金绒网等用分号分隔数据点
+  const sentences = text.split(/(?<=[。！？])\s*/);
+
+  // 去重并保留顺序
+  const seen = new Set<string>();
+  const uniqueSentences: string[] = [];
+
+  for (const sentence of sentences) {
+    const normalized = sentence.trim();
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      uniqueSentences.push(normalized);
+    }
+  }
+
+  // 将句子按语义分组为段落（每2-4句一段，或按主题词分段）
+  const paragraphs: string[] = [];
+  let currentParagraph: string[] = [];
+
+  const topicKeywords = ['原毛', '寝具', '服装', '睡袋', '羽绒', '出口', '进口', '价格', '市场', '企业'];
+
+  for (const sentence of uniqueSentences) {
+    currentParagraph.push(sentence);
+
+    // 检查是否遇到新主题关键词（原毛：、寝具：、服装：、睡袋：）
+    const hasTopicStart = topicKeywords.some(kw => sentence.includes(kw + '：') || sentence.includes(kw + ':'));
+    const isEndOfParagraph = currentParagraph.length >= 2 && (
+      hasTopicStart ||
+      currentParagraph.length >= 4 ||
+      sentence.length > 100
+    );
+
+    if (isEndOfParagraph) {
+      paragraphs.push(currentParagraph.join(''));
+      currentParagraph = [];
+    }
+  }
+
+  // 添加最后一段
+  if (currentParagraph.length > 0) {
+    paragraphs.push(currentParagraph.join(''));
+  }
+
+  return paragraphs.filter(p => p.trim().length > 0);
+}
+
+/**
+ * 判断摘要和正文是否高度重复
+ * 如果正文的前150字符与摘要相似度超过80%，则认为是重复的
+ */
+function isSummaryRedundant(summary: string, content: string): boolean {
+  if (!summary || !content) return false;
+
+  const normalizedSummary = summary.replace(/\s+/g, '').trim();
+  const normalizedContentStart = content.replace(/\s+/g, '').substring(0, normalizedSummary.length + 50);
+
+  // 计算重叠字符数
+  let overlap = 0;
+  const minLen = Math.min(normalizedSummary.length, normalizedContentStart.length);
+
+  for (let i = 0; i < minLen; i++) {
+    if (normalizedSummary[i] === normalizedContentStart[i]) {
+      overlap++;
+    }
+  }
+
+  const similarity = overlap / Math.max(normalizedSummary.length, normalizedContentStart.length);
+  return similarity > 0.75;
+}
+
 export function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -88,10 +173,19 @@ export function NewsDetailPage() {
 
   const summaryText = news.summary || news.excerpt || '';
   const fullContent = news.content || '';
-  const hasFullContent = fullContent && fullContent.trim().length > summaryText.trim().length;
+  const contentParagraphs = formatContent(fullContent);
+  const hasFullContent = contentParagraphs.length > 0;
   const showOriginal = isValidExternalUrl(news.sourceUrl);
   const transient = isTransientLink(news.sourceUrl);
   const inlineImages = extractInlineImages(fullContent);
+
+  // 判断摘要是否与正文重复
+  const summaryRedundant = isSummaryRedundant(summaryText, fullContent);
+  // 如果有正文且摘要不重复，则显示摘要；否则不单独显示摘要
+  const showSummarySection = summaryText && !summaryRedundant && hasFullContent;
+  // 如果没有正文但有序要，则摘要作为正文显示
+  const summaryAsContent = summaryText && !hasFullContent;
+
   const directionClass = news.impactDirection === '利多'
     ? 'bg-up/10 text-up border-up/30'
     : news.impactDirection === '利空'
@@ -132,8 +226,8 @@ export function NewsDetailPage() {
           {news.title}
         </h1>
 
-        {/* 第二层：精华摘要 + 查看原文 CTA（悬挂在顶部） */}
-        {summaryText && (
+        {/* 摘要卡片 - 仅当摘要与正文不重复时显示 */}
+        {showSummarySection && (
           <div className="mb-6 p-4 rounded-lg bg-primary/5 border-l-4 border-primary">
             <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">摘要</div>
             <p className="text-sm md:text-base text-text-secondary leading-relaxed">
@@ -142,6 +236,7 @@ export function NewsDetailPage() {
           </div>
         )}
 
+        {/* 查看原文 CTA */}
         {showOriginal && (
           <div className="mb-6 flex items-center justify-between rounded-lg bg-bg border border-border px-4 py-3">
             <div>
@@ -167,13 +262,18 @@ export function NewsDetailPage() {
           </div>
         )}
 
-        {/* 第二层正文（图文总结） */}
+        {/* 正文内容 - 格式化显示 */}
         <div className="border-t border-border pt-6">
           {hasFullContent ? (
             <div className="space-y-4">
-              <div className="text-text-secondary leading-relaxed whitespace-pre-wrap">
-                {fullContent}
-              </div>
+              {contentParagraphs.map((paragraph, index) => (
+                <p
+                  key={index}
+                  className="text-text-secondary leading-relaxed text-base"
+                >
+                  {paragraph}
+                </p>
+              ))}
               {inlineImages.length > 0 && (
                 <div className="grid grid-cols-2 gap-3 mt-4">
                   {inlineImages.map((src) => (
@@ -188,6 +288,18 @@ export function NewsDetailPage() {
                   ))}
                 </div>
               )}
+            </div>
+          ) : summaryAsContent ? (
+            // 没有正文时，摘要作为正文显示
+            <div className="space-y-4">
+              {formatContent(summaryText).map((paragraph, index) => (
+                <p
+                  key={index}
+                  className="text-text-secondary leading-relaxed text-base"
+                >
+                  {paragraph}
+                </p>
+              ))}
             </div>
           ) : (
             <p className="text-sm text-text-muted">

@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 import sys
 import os
+from uuid import uuid4
 
 BASE = os.getenv("DOWNINFO_E2E_API", "http://localhost:8000")  # Backend direct
 PROXY = os.getenv("DOWNINFO_E2E_PROXY", "http://localhost:5183")  # Frontend proxy
@@ -157,7 +158,7 @@ if know_list:
     check("Knowledge item has id+title+category", bool(k.get("id") and k.get("title")), f"id={k.get('id')} title={k.get('title','')[:25]}")
 
 # Create and clean up every item this script creates.
-run_tag = datetime.now().strftime("%Y%m%d%H%M%S")
+run_tag = f"strict-{datetime.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
 created_ids = []
 r = api("POST", "/api/admin/knowledge",
         json={"title": f"E2E-{run_tag}-羽绒基础", "content": "测试创建内容", "category": "原料知识", "tags": "羽绒,鸭绒"},

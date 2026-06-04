@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 import os
 import sys
+from uuid import uuid4
 
 BASE = os.getenv("DOWNINFO_E2E_BASE", "http://localhost:8000")
 results = []
@@ -68,7 +69,7 @@ print("\n═══ Phase 4: 知识库 CRUD ═══")
 r = api("GET", "/api/admin/knowledge", headers={"Authorization": f"Bearer {token}"})
 check("GET /api/admin/knowledge (list)", r.status_code == 200, f"count={len(r.json())}")
 
-run_tag = datetime.now().strftime("%Y%m%d%H%M%S")
+run_tag = f"basic-{datetime.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
 created_ids = []
 
 r = api("POST", "/api/admin/knowledge",

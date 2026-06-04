@@ -545,7 +545,7 @@ class DataValidator:
 class DataMerger:
     """多源数据合并器"""
 
-    MISSING_SOURCE_FALLBACK_DAYS = int(os.getenv("PRICE_MISSING_SOURCE_FALLBACK_DAYS", "1"))
+    MISSING_SOURCE_FALLBACK_DAYS = int(os.getenv("PRICE_MISSING_SOURCE_FALLBACK_DAYS", "14"))
     EXPECTED_SOURCE_LOOKBACK_DAYS = int(os.getenv("PRICE_EXPECTED_SOURCE_LOOKBACK_DAYS", "14"))
 
     @staticmethod
