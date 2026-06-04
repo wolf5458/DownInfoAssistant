@@ -205,45 +205,36 @@ export function Chip({ label, active, disabled, onClick }: ChipProps) {
 interface DataTableProps {
   entries: PriceEntry[];
   maxRows?: number;
+  /** 完整数据集（用于筛选器，不传则使用 entries） */
+  allEntries?: PriceEntry[];
 }
 
-export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
+export function DataTable({ entries, maxRows = 50, allEntries }: DataTableProps) {
   const [selectedStandard, setSelectedStandard] = useState<string | null>(null);
   const [selectedFeatherType, setSelectedFeatherType] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
+  // 用于筛选器的完整数据集
+  const fullDataSet = allEntries || entries;
+
   // 提取数据中存在的标准（用于标记是否有数据）
   const standardsWithData = useMemo(() => {
-    const set = new Set(entries.map(e => e.standard).filter(Boolean));
+    const set = new Set(fullDataSet.map(e => e.standard).filter(Boolean));
     return set;
-  }, [entries]);
-
-  // 是否包含原料绒/原料毛 — 决定是否展示"原料/成品"快捷切换
-  const hasRawCategories = useMemo(
-    () => entries.some(e => e.category === '原料绒' || e.category === '原料毛'),
-    [entries]
-  );
-
-  // 快捷切换：成品绒（白鸭/灰鸭/白鹅/灰鹅）/ 原料绒 / 原料毛
-  const [quickFilter, setQuickFilter] = useState<'all' | 'finished' | 'raw_down' | 'raw_feather'>('all');
+  }, [fullDataSet]);
 
   const featherTypes = useMemo(() => {
-    // 去重 — 防止同名品类多次出现
-    const set = new Set(entries.map(e => e.category).filter(Boolean));
-    return Array.from(set);
-  }, [entries]);
+    // 从完整数据集提取品类（排除原料绒/原料毛，它们在下方单独展示）
+    const categories = fullDataSet
+      .map(e => e.category)
+      .filter(c => c && c !== '原料绒' && c !== '原料毛');
+    return Array.from(new Set(categories));
+  }, [fullDataSet]);
 
-  // 过滤数据
+  // 过滤数据 - 从完整数据集过滤，而不是从 entries（可能只有部分数据）
   const filteredEntries = useMemo(() => {
-    let result = entries;
-    // 快捷切换 — 成品 / 原料绒 / 原料毛
-    if (quickFilter === 'finished') {
-      result = result.filter(e => e.category !== '原料绒' && e.category !== '原料毛');
-    } else if (quickFilter === 'raw_down') {
-      result = result.filter(e => e.category === '原料绒');
-    } else if (quickFilter === 'raw_feather') {
-      result = result.filter(e => e.category === '原料毛');
-    }
+    // 排除原料绒/原料毛（它们在下方"原料行情"区块展示）
+    let result = fullDataSet.filter(e => e.category !== '原料绒' && e.category !== '原料毛');
     if (selectedStandard) {
       result = result.filter(e => e.standard === selectedStandard);
     }
@@ -251,10 +242,21 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
       result = result.filter(e => e.category === selectedFeatherType);
     }
     return result;
-  }, [entries, selectedStandard, selectedFeatherType, quickFilter]);
+  }, [fullDataSet, selectedStandard, selectedFeatherType]);
 
-  // 限制显示数量
-  const displayEntries = showAll ? filteredEntries : filteredEntries.slice(0, maxRows);
+  // 按规格优先级排序：90% > 80% > 70% > 其他
+  const sortedFilteredEntries = useMemo(() => {
+    const specPriority = (spec: string) => {
+      if (spec.includes('90')) return 0;
+      if (spec.includes('80')) return 1;
+      if (spec.includes('70')) return 2;
+      return 3;
+    };
+    return [...filteredEntries].sort((a, b) => specPriority(a.spec) - specPriority(b.spec));
+  }, [filteredEntries]);
+
+  // 限制显示数量（最多15条）
+  const displayEntries = showAll ? sortedFilteredEntries : sortedFilteredEntries.slice(0, maxRows);
 
   // 按标准分组
   const groupedEntries = useMemo(() => {
@@ -272,30 +274,6 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
       <div className="p-5 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-3">
         <h2 className="font-heading text-lg font-bold text-text">价格明细</h2>
         <div className="flex flex-wrap gap-2 items-center">
-          {/* 快捷切换：成品绒 / 原料绒 / 原料毛 — 仅当数据中存在原料类时展示 */}
-          {hasRawCategories && (
-            <div className="flex items-center gap-1 mr-2 p-1 rounded-md bg-bg border border-border">
-              {([
-                { key: 'all', label: '全部' },
-                { key: 'finished', label: '成品绒' },
-                { key: 'raw_down', label: '原料绒' },
-                { key: 'raw_feather', label: '原料毛' },
-              ] as const).map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => setQuickFilter(opt.key)}
-                  className={cn(
-                    'px-2.5 py-1 text-xs font-semibold rounded transition-fast btn-press',
-                    quickFilter === opt.key
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-text-secondary hover:text-primary'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
           {/* 标准筛选 - 展示完整标准列表 */}
           {ALL_STANDARDS.length > 1 && (
             <div className="flex items-center gap-1.5">
@@ -306,13 +284,14 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
                 onClick={() => setSelectedStandard(null)}
               />
               {ALL_STANDARDS.map(s => {
-                const hasData = standardsWithData.has(s.label as Standard);
+                // 数据中 standard 可能是 code (GB) 或 label (国标)，检查两种格式
+                const hasData = standardsWithData.has(s.code as Standard) || standardsWithData.has(s.label as Standard);
                 return (
                   <Chip
                     key={s.code}
                     label={s.label}
-                    active={selectedStandard === s.code}
-                    onClick={() => setSelectedStandard(selectedStandard === s.code ? null : s.code)}
+                    active={selectedStandard === s.label}
+                    onClick={() => setSelectedStandard(selectedStandard === s.label ? null : s.label)}
                     disabled={!hasData}
                   />
                 );
@@ -341,19 +320,13 @@ export function DataTable({ entries, maxRows = 50 }: DataTableProps) {
         </div>
       </div>
 
-      {/* 原料绒说明 */}
-      {quickFilter === 'raw_down' && (
-        <div className="px-5 py-2 bg-accent/5 border-b border-border text-xs text-text-secondary">
-          <span className="text-accent font-semibold">说明：</span>原料绒数据当前仅来自唐贸羽绒城。
-        </div>
-      )}
-
       {/* 统计信息 */}
       <div className="px-5 py-2 bg-bg border-b border-border text-xs text-text-muted flex items-center gap-4">
-        <span>共 {entries.length} 条数据</span>
-        {selectedStandard || selectedFeatherType ? (
-          <span className="text-primary">筛选后 {filteredEntries.length} 条</span>
-        ) : null}
+        {filteredEntries.length > maxRows && !showAll ? (
+          <span>展示 {displayEntries.length} 条，共 {filteredEntries.length} 条数据</span>
+        ) : (
+          <span>共 {filteredEntries.length} 条数据</span>
+        )}
       </div>
 
       <div className="overflow-x-auto">

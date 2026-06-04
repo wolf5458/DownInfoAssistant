@@ -697,7 +697,7 @@ export function DashboardPage() {
 
         return displayEntries.length > 0 ? (
           <div className="space-y-3">
-            <DataTable entries={displayEntries} />
+            <DataTable entries={displayEntries} allEntries={tableEntries} />
             {hasMore && (
               <div className="flex justify-end">
                 <a

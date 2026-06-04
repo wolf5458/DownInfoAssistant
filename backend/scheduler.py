@@ -41,6 +41,16 @@ DEFAULT_SOURCE_SCHEDULES = {
         "cron": "0 */2 * * *",       # 每 2 小时
         "description": "每 2 小时 — 金绒网资讯快讯（高频更新）",
     },
+    "knowledge_golddown": {
+        "enabled": True,
+        "cron": "0 10 * * 1",        # 每周一 10:00
+        "description": "每周一 10:00 — 金绒网知识采集",
+    },
+    "knowledge_wechat": {
+        "enabled": True,
+        "cron": "30 10 * * 1",       # 每周一 10:30
+        "description": "每周一 10:30 — 微信公众号知识采集",
+    },
 }
 
 DEFAULT_SCHEDULE = {
@@ -132,8 +142,18 @@ def _run_collection_job(source: str = ""):
     backend_dir = Path(__file__).parent
 
     try:
-        # 使用现有的信息采集框架
-        if source == "golddown":
+        # 知识采集任务
+        if source == "knowledge_golddown":
+            import subprocess
+            cmd = ["python3", str(backend_dir / "golddown_knowledge_fetcher.py"), "20"]
+            result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
+            logger.info(f"金绒网知识采集: {result.stdout[:200] if result.stdout else 'done'}")
+        elif source == "knowledge_wechat":
+            import subprocess
+            cmd = ["python3", str(backend_dir / "wechat_knowledge_fetcher.py"), "10"]
+            result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
+            logger.info(f"微信知识采集: {result.stdout[:200] if result.stdout else 'done'}")
+        elif source == "golddown":
             # 金绒网 RSS 已在 SEED_SOURCES 中注册，通过 information_collector 采集
             from information_collector import collect_fresh_information
             result = collect_fresh_information(hours=2, limit=50)
