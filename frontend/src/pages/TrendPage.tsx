@@ -104,7 +104,7 @@ export function TrendPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-3xl text-text">价格走势</h1>
-        <span className="text-sm text-text-muted">我们的报价趋势</span>
+        <span className="text-sm text-text-muted">综合报价趋势</span>
       </div>
 
       {/* 筛选器 */}
@@ -160,7 +160,7 @@ export function TrendPage() {
         <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-lg border border-primary/20 p-4 shadow-sm">
           <div className="text-xs text-text-muted mb-1">当前价格</div>
           <div className="font-display text-2xl text-primary font-bold">¥{currentPrice.toFixed(2)}</div>
-          <div className="text-xs text-text-muted mt-1">我们的报价</div>
+          <div className="text-xs text-text-muted mt-1">综合报价</div>
         </div>
         <div className="bg-surface rounded-lg border border-border p-4 shadow-sm">
           <div className="text-xs text-text-muted mb-1">区间涨跌</div>

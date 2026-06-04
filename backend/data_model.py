@@ -617,7 +617,7 @@ class DataMerger:
                     feather_type=feather_type or "",
                     specification=spec or 0,
                     unit_price=primary_price.unit_price if primary_price else 0,
-                    date=date,
+                    date=merged.date,
                     source=primary_source,
                 )
 

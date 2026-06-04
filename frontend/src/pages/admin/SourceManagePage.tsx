@@ -40,6 +40,7 @@ export function SourceManagePage() {
   const [busySourceIds, setBusySourceIds] = useState<Set<number>>(new Set());
   const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'web' | 'wechat'>('all');
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     loadSources();
@@ -229,6 +230,46 @@ export function SourceManagePage() {
     }
   };
 
+  const batchAction = async (action: 'approve' | 'reject' | 'delete') => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    const label = action === 'approve' ? '启用' : action === 'reject' ? '禁用' : '删除';
+    if (action === 'delete' && !confirm(`确定要批量${label}选中的 ${ids.length} 条信息源？`)) return;
+    setActionStatus(`正在批量${label}...`);
+    try {
+      const res = await fetch('/api/admin/sources/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` },
+        body: JSON.stringify({ action, ids }),
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `${label}失败`);
+      setActionStatus(`批量${label}完成：成功 ${data.success}，失败 ${data.failed}`);
+      setSelectedIds(new Set());
+      loadSources();
+    } catch (e) {
+      setActionStatus(e instanceof Error ? e.message : `${label}失败`);
+    }
+    setTimeout(() => setActionStatus(null), 4000);
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === visibleSources.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visibleSources.map((s) => s.id)));
+    }
+  };
+
   const statusColors: Record<string, string> = {
     active: 'bg-up/10 text-up',
     pending: 'bg-amber-100 text-amber-700',
@@ -397,10 +438,35 @@ export function SourceManagePage() {
         ) : visibleSources.length === 0 ? (
           <div className="p-8 text-center text-text-muted">暂无信息源</div>
         ) : (
-          <div className="divide-y divide-border">
+          <div>
+            {/* 列表头：批量选择 */}
+            <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-bg/30">
+              <input
+                type="checkbox"
+                checked={selectedIds.size === visibleSources.length && visibleSources.length > 0}
+                onChange={toggleSelectAll}
+                className="w-4 h-4 rounded border-border text-primary focus:ring-primary"
+              />
+              <span className="text-xs text-text-muted">{selectedIds.size > 0 ? `已选 ${selectedIds.size} 条` : `共 ${visibleSources.length} 条`}</span>
+              {selectedIds.size > 0 && (
+                <div className="flex gap-2 ml-auto">
+                  <button onClick={() => batchAction('approve')} className="px-3 py-1 bg-up text-white rounded text-xs font-medium hover:bg-up/90 transition-fast">批量启用</button>
+                  <button onClick={() => batchAction('reject')} className="px-3 py-1 bg-down text-white rounded text-xs font-medium hover:bg-down/90 transition-fast">批量禁用</button>
+                  <button onClick={() => batchAction('delete')} className="px-3 py-1 border border-down text-down rounded text-xs font-medium hover:bg-down/5 transition-fast">批量删除</button>
+                  <button onClick={() => setSelectedIds(new Set())} className="px-3 py-1 border border-border text-text-muted rounded text-xs font-medium hover:bg-surface transition-fast">取消</button>
+                </div>
+              )}
+            </div>
+            <div className="divide-y divide-border">
             {visibleSources.map((source) => (
               <div key={source.id} className="p-4 hover:bg-bg/50 transition-fast">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(source.id)}
+                    onChange={() => toggleSelect(source.id)}
+                    className="mt-1.5 w-4 h-4 rounded border-border text-primary focus:ring-primary"
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span className={`px-2 py-0.5 text-xs rounded font-medium ${statusColors[source.status] || 'bg-border text-text-muted'}`}>
@@ -515,6 +581,7 @@ export function SourceManagePage() {
                 </div>
               </div>
             ))}
+          </div>
           </div>
         )}
       </div>

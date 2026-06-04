@@ -124,48 +124,91 @@ def check_pipeline_health(
 
 def run_realtime_pipeline(hours: int = 48, use_ai: bool = None) -> Dict:
     init_db()
-    seed_added = seed_curated_sources()
-    ai_enabled = is_configured() if use_ai is None else use_ai
+    started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    run_record: Dict = {"started_at": started_at, "hours": hours, "status": "running"}
 
-    collected = collect_fresh_information(
-        hours=hours,
-        use_ai=ai_enabled,
-        limit=int(os.getenv("NEWS_FRESH_LIMIT", "80")),
-        min_relevance=float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "55")),
-        min_quality=float(os.getenv("NEWS_FRESH_MIN_QUALITY", "60")),
-    )
-    wechat_task_result = enqueue_wechat_source_discovery_tasks(limit=int(os.getenv("NEWS_WECHAT_SOURCE_TASK_LIMIT", "30")))
-    wechat_result = process_wechat_queue(
-        limit=int(os.getenv("NEWS_WECHAT_QUEUE_LIMIT", "20")),
-        include_discovery_tasks=True,
-    )
-    deduped = dedupe_existing_news()
-    rescored = rescore_existing_news(hours=hours)
-    synced = sync_source_metrics_from_news()
-    maintenance = maintain_source_health(
-        stale_days=int(os.getenv("NEWS_SOURCE_STALE_DAYS", "14")),
-        failure_threshold=int(os.getenv("NEWS_SOURCE_FAILURE_THRESHOLD", "5")),
-        min_quality=float(os.getenv("NEWS_SOURCE_MIN_QUALITY", "45")),
-    )
+    try:
+        seed_added = seed_curated_sources()
+        run_record["seed_added"] = seed_added
+        ai_enabled = is_configured() if use_ai is None else use_ai
+        run_record["ai_enabled"] = ai_enabled
 
-    health = check_pipeline_health(hours=hours)
+        collected = collect_fresh_information(
+            hours=hours,
+            use_ai=ai_enabled,
+            limit=int(os.getenv("NEWS_FRESH_LIMIT", "80")),
+            min_relevance=float(os.getenv("NEWS_FRESH_MIN_RELEVANCE", "55")),
+            min_quality=float(os.getenv("NEWS_FRESH_MIN_QUALITY", "60")),
+        )
+        run_record["inserted"] = len(collected)
 
-    return {
-        "status": "success",
-        "hours": hours,
-        "seedAdded": seed_added,
-        "aiEnabled": ai_enabled,
-        "inserted": len(collected),
-        "wechatTask": wechat_task_result,
-        "wechat": wechat_result,
-        "deduped": deduped,
-        "rescored": rescored,
-        "sourceMetricsUpdated": synced,
-        "maintenance": maintenance,
-        "freshStatus": _fresh_status(hours),
-        "health": health,
-        "ranAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-    }
+        wechat_task_result = enqueue_wechat_source_discovery_tasks(limit=int(os.getenv("NEWS_WECHAT_SOURCE_TASK_LIMIT", "30")))
+        run_record["wechat_task_result"] = wechat_task_result
+
+        wechat_result = process_wechat_queue(
+            limit=int(os.getenv("NEWS_WECHAT_QUEUE_LIMIT", "20")),
+            include_discovery_tasks=True,
+        )
+        run_record["wechat_result"] = wechat_result
+
+        deduped = dedupe_existing_news()
+        run_record["deduped"] = deduped
+
+        rescored = rescore_existing_news(hours=hours)
+        run_record["rescored"] = rescored
+
+        synced = sync_source_metrics_from_news()
+        run_record["source_metrics_updated"] = synced
+
+        maintenance = maintain_source_health(
+            stale_days=int(os.getenv("NEWS_SOURCE_STALE_DAYS", "14")),
+            failure_threshold=int(os.getenv("NEWS_SOURCE_FAILURE_THRESHOLD", "5")),
+            min_quality=float(os.getenv("NEWS_SOURCE_MIN_QUALITY", "45")),
+        )
+        run_record["maintenance"] = maintenance
+
+        health = check_pipeline_health(hours=hours)
+        run_record["health"] = health
+        run_record["fresh_status"] = _fresh_status(hours)
+        run_record["status"] = "success" if health.get("ok") else "degraded"
+        run_record["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        result = {
+            "status": run_record["status"],
+            "hours": hours,
+            "seedAdded": seed_added,
+            "aiEnabled": ai_enabled,
+            "inserted": len(collected),
+            "wechatTask": wechat_task_result,
+            "wechat": wechat_result,
+            "deduped": deduped,
+            "rescored": rescored,
+            "sourceMetricsUpdated": synced,
+            "maintenance": maintenance,
+            "freshStatus": run_record["fresh_status"],
+            "health": health,
+            "ranAt": run_record["finished_at"],
+        }
+
+    except Exception as e:
+        run_record["status"] = "failed"
+        run_record["error"] = str(e)
+        run_record["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        result = {
+            "status": "error",
+            "error": str(e),
+            "hours": hours,
+            "ranAt": run_record["finished_at"],
+        }
+
+    # 持久化运行记录
+    try:
+        from database import insert_pipeline_run
+        insert_pipeline_run(run_record)
+    except Exception:
+        pass
+
+    return result
 
 
 if __name__ == "__main__":
