@@ -15,7 +15,16 @@
       "enabled": true,
       "cron": "30 9 * * 1",
       "description": "每周一 09:30 — 唐贸羽绒城周更（含原料绒/原料毛）"
+    },
+    "golddown": {
+      "enabled": true,
+      "cron": "0 */2 * * *",
+      "description": "每 2 小时 — 金绒网资讯快讯（高频更新）"
     }
   },
-  "last_run": null
+  "last_run": "2026-06-04T09:00:07.536617",
+  "last_run_by_source": {
+    "golddown": "2026-06-04T08:01:24.299994",
+    "cn_down": "2026-06-04T09:00:07.536617"
+  }
 }

@@ -165,7 +165,7 @@ def _build_std_short_map(standards):
         # 从全名提取短名
         if "服装" in name or "14272" in name:
             short_map[sid] = "服装标"
-        elif "寝具" in name or "22853" in name:
+        elif "寝具" in name or "22853" in name or "1193" in name:
             short_map[sid] = "寝具标"
         elif "国标" in name or "GB" in name.upper():
             short_map[sid] = "国标"

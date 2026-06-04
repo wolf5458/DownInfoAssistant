@@ -33,6 +33,51 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
 # ═══════════════════════════════════════════════════════════════
+# 日期约束策略
+# ═══════════════════════════════════════════════════════════════
+
+def constrain_date_to_today(source_date: str, today: str = None) -> str:
+    """
+    将源头数据日期约束为不超过今天
+
+    唐贸羽绒城、中国羽绒信息网等周更数据源可能提前给出未来日期的数据，
+    但对用户展示时，数据日期不能超过今天。
+
+    Args:
+        source_date: 源头数据日期 (YYYY-MM-DD)
+        today: 今天的日期，默认为当前日期
+
+    Returns:
+        约束后的日期（不超过今天）
+    """
+    if today is None:
+        today = datetime.now().strftime("%Y-%m-%d")
+
+    if source_date > today:
+        return today
+    return source_date
+
+
+def get_effective_date_for_source(source: str, source_date: str, today: str = None) -> str:
+    """
+    根据数据源类型获取有效日期
+
+    - cn_down: 每日更新，使用原始日期（不超过今天）
+    - cfd: 每周更新，约束到今天
+    - downmall: 每周更新，约束到今天
+
+    Args:
+        source: 数据源名称
+        source_date: 源头数据日期
+        today: 今天的日期
+
+    Returns:
+        有效日期
+    """
+    return constrain_date_to_today(source_date, today)
+
+
+# ═══════════════════════════════════════════════════════════════
 # 羽绒金网采集
 # ═══════════════════════════════════════════════════════════════
 
@@ -54,9 +99,9 @@ def fetch_cn_down(date: str) -> DailyPriceSnapshot:
             name = s.get("standardName", "")
             if "服装" in name or "14272" in name:
                 std_map[sid] = "FB"
-            elif "寝具" in name or "22853" in name:
+            elif "寝具" in name or "22853" in name or "1193" in name:
                 std_map[sid] = "QB"
-            elif "国标" in name or name.upper().startswith("GB"):
+            elif "国标" in name or "GB/T" in name or "17685" in name:
                 std_map[sid] = "GB"
             elif "欧标" in name or "EN" in name:
                 std_map[sid] = "EN"
@@ -155,7 +200,11 @@ def fetch_cfd(date: str) -> DailyPriceSnapshot:
 # ═══════════════════════════════════════════════════════════════
 
 def fetch_downmall(date: str) -> DailyPriceSnapshot:
-    """采集唐贸羽绒城数据"""
+    """采集唐贸羽绒城数据
+
+    注意：唐贸羽绒城数据每周更新，可能提前给出未来日期的数据。
+    所有数据日期约束为不超过传入的 date 参数（通常为今天）。
+    """
     try:
         import downmall_fetcher as dm
 
@@ -176,6 +225,9 @@ def fetch_downmall(date: str) -> DailyPriceSnapshot:
                 standard = "RD" if std_name == "原料绒" else "RF"  # Raw Down / Raw Feather
                 sku = f"{standard}-{region}-0"  # 规格为0
 
+                # 约束日期不超过今天
+                effective_date = constrain_date_to_today(item.get("dataDate", date), date)
+
                 entry = UnifiedPriceEntry(
                     sku=sku,
                     standard=standard,
@@ -185,7 +237,7 @@ def fetch_downmall(date: str) -> DailyPriceSnapshot:
                     unit_price=item.get("unitPrice", 0),
                     seven_day_fluctuation=item.get("sevenDayFluctuation", 0),
                     compared_last_year=item.get("comparedLastYear", 0),
-                    date=item.get("dataDate", date),
+                    date=effective_date,
                     source="downmall",
                 )
                 snapshot.entries[sku] = entry
@@ -203,6 +255,9 @@ def fetch_downmall(date: str) -> DailyPriceSnapshot:
 
                 sku = generate_sku(standard, feather_type, spec)
 
+                # 约束日期不超过今天
+                effective_date = constrain_date_to_today(item.get("dataDate", date), date)
+
                 entry = UnifiedPriceEntry(
                     sku=sku,
                     standard=standard,
@@ -210,7 +265,9 @@ def fetch_downmall(date: str) -> DailyPriceSnapshot:
                     specification=spec,
                     price=item.get("price", 0),
                     unit_price=item.get("unitPrice", 0),
-                    date=date,
+                    seven_day_fluctuation=item.get("sevenDayFluctuation", 0),
+                    compared_last_year=item.get("comparedLastYear", 0),
+                    date=effective_date,
                     source="downmall",
                 )
                 snapshot.entries[sku] = entry

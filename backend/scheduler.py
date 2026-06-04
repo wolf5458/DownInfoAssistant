@@ -36,6 +36,11 @@ DEFAULT_SOURCE_SCHEDULES = {
         "cron": "30 9 * * 1",        # 每周一 09:30
         "description": "每周一 09:30 — 唐贸羽绒城周更（含原料）",
     },
+    "golddown": {
+        "enabled": True,
+        "cron": "0 */2 * * *",       # 每 2 小时
+        "description": "每 2 小时 — 金绒网资讯快讯（高频更新）",
+    },
 }
 
 DEFAULT_SCHEDULE = {
@@ -124,23 +129,33 @@ def shutdown_scheduler():
 
 def _run_collection_job(source: str = ""):
     """执行自动采集任务（单个数据源）"""
-    import subprocess
     backend_dir = Path(__file__).parent
-    cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch"]
-    if source:
-        cmd.extend(["--sources", source])
+
     try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, cwd=str(backend_dir.parent)
-        )
+        # 使用现有的信息采集框架
+        if source == "golddown":
+            # 金绒网 RSS 已在 SEED_SOURCES 中注册，通过 information_collector 采集
+            from information_collector import collect_fresh_information
+            result = collect_fresh_information(hours=2, limit=50)
+            logger.info(f"金绒网采集完成: 新增 {len(result)} 条")
+        elif source:
+            # 价格数据采集
+            import subprocess
+            cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch", "--sources", source]
+            result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
+            if result.returncode != 0:
+                logger.error(f"价格采集失败 [{source}]: {result.stderr[:200]}")
+        else:
+            # 采集所有信息源
+            from information_collector import collect_fresh_information
+            result = collect_fresh_information(hours=48, limit=80)
+            logger.info(f"信息采集完成: 新增 {len(result)} 条")
+
         cfg = load_schedule_config()
         cfg["last_run"] = datetime.now().isoformat()
         cfg.setdefault("last_run_by_source", {})[source or "all"] = cfg["last_run"]
         save_schedule_config(cfg)
-        if result.returncode == 0:
-            logger.info(f"自动采集完成 [{source or 'all'}] [{cfg['last_run']}]")
-        else:
-            logger.error(f"自动采集失败 [{source or 'all'}]: {result.stderr[:200]}")
+        logger.info(f"自动采集完成 [{source or 'all'}] [{cfg['last_run']}]")
     except Exception as e:
         logger.error(f"自动采集异常 [{source or 'all'}]: {e}")
 

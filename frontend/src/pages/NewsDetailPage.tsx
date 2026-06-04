@@ -49,8 +49,8 @@ function formatContent(content: string): string[] {
   // 先清理多余空白
   let text = content.replace(/\s+/g, ' ').trim();
 
-  // 分割为句子（中文句号、英文句号、感叹号、问号后跟空格或结束）
-  const sentences = text.split(/(?<=[。！？.!?])\s*/);
+  // 分割为句子（中文句号、英文句号、感叹号、问号、中文分号后跟空格或结束）
+  const sentences = text.split(/(?<=[。！？；.!?])\s*/);
 
   // 去重并保留顺序
   const seen = new Set<string>();
@@ -93,6 +93,30 @@ function formatContent(content: string): string[] {
   }
 
   return paragraphs.filter(p => p.trim().length > 0);
+}
+
+/**
+ * 判断摘要和正文是否高度重复
+ * 如果正文的前150字符与摘要相似度超过80%，则认为是重复的
+ */
+function isSummaryRedundant(summary: string, content: string): boolean {
+  if (!summary || !content) return false;
+
+  const normalizedSummary = summary.replace(/\s+/g, '').trim();
+  const normalizedContentStart = content.replace(/\s+/g, '').substring(0, normalizedSummary.length + 50);
+
+  // 计算重叠字符数
+  let overlap = 0;
+  const minLen = Math.min(normalizedSummary.length, normalizedContentStart.length);
+
+  for (let i = 0; i < minLen; i++) {
+    if (normalizedSummary[i] === normalizedContentStart[i]) {
+      overlap++;
+    }
+  }
+
+  const similarity = overlap / Math.max(normalizedSummary.length, normalizedContentStart.length);
+  return similarity > 0.75;
 }
 
 export function NewsDetailPage() {
@@ -151,6 +175,14 @@ export function NewsDetailPage() {
   const showOriginal = isValidExternalUrl(news.sourceUrl);
   const transient = isTransientLink(news.sourceUrl);
   const inlineImages = extractInlineImages(fullContent);
+
+  // 判断摘要是否与正文重复
+  const summaryRedundant = isSummaryRedundant(summaryText, fullContent);
+  // 如果有正文且摘要不重复，则显示摘要；否则不单独显示摘要
+  const showSummarySection = summaryText && !summaryRedundant && hasFullContent;
+  // 如果没有正文但有序要，则摘要作为正文显示
+  const summaryAsContent = summaryText && !hasFullContent;
+
   const directionClass = news.impactDirection === '利多'
     ? 'bg-up/10 text-up border-up/30'
     : news.impactDirection === '利空'
@@ -191,8 +223,8 @@ export function NewsDetailPage() {
           {news.title}
         </h1>
 
-        {/* 摘要卡片 */}
-        {summaryText && (
+        {/* 摘要卡片 - 仅当摘要与正文不重复时显示 */}
+        {showSummarySection && (
           <div className="mb-6 p-4 rounded-lg bg-primary/5 border-l-4 border-primary">
             <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">摘要</div>
             <p className="text-sm md:text-base text-text-secondary leading-relaxed">
@@ -253,6 +285,18 @@ export function NewsDetailPage() {
                   ))}
                 </div>
               )}
+            </div>
+          ) : summaryAsContent ? (
+            // 没有正文时，摘要作为正文显示
+            <div className="space-y-4">
+              {formatContent(summaryText).map((paragraph, index) => (
+                <p
+                  key={index}
+                  className="text-text-secondary leading-relaxed text-base"
+                >
+                  {paragraph}
+                </p>
+              ))}
             </div>
           ) : (
             <p className="text-sm text-text-muted">
