@@ -49,8 +49,11 @@ function formatContent(content: string): string[] {
   // 先清理多余空白
   let text = content.replace(/\s+/g, ' ').trim();
 
-  // 分割为句子（中文句号、英文句号、感叹号、问号、中文分号后跟空格或结束）
-  const sentences = text.split(/(?<=[。！？；.!?])\s*/);
+  // 分割为句子（只用中文句号、感叹号、问号作为分隔符）
+  // 注意：
+  // 1. 不用英文句号，因为小数点(14.2%)会被误判
+  // 2. 不用中文分号，因为金绒网等用分号分隔数据点
+  const sentences = text.split(/(?<=[。！？])\s*/);
 
   // 去重并保留顺序
   const seen = new Set<string>();
@@ -64,7 +67,7 @@ function formatContent(content: string): string[] {
     }
   }
 
-  // 将句子按语义分组为段落（每3-5句一段，或按主题词分段）
+  // 将句子按语义分组为段落（每2-4句一段，或按主题词分段）
   const paragraphs: string[] = [];
   let currentParagraph: string[] = [];
 
@@ -73,12 +76,12 @@ function formatContent(content: string): string[] {
   for (const sentence of uniqueSentences) {
     currentParagraph.push(sentence);
 
-    // 检查是否遇到新主题
-    const hasTopic = topicKeywords.some(kw => sentence.startsWith(kw));
-    const isEndOfParagraph = currentParagraph.length >= 3 && (
-      hasTopic ||
-      currentParagraph.length >= 5 ||
-      sentence.endsWith('。') && sentence.length > 50
+    // 检查是否遇到新主题关键词（原毛：、寝具：、服装：、睡袋：）
+    const hasTopicStart = topicKeywords.some(kw => sentence.includes(kw + '：') || sentence.includes(kw + ':'));
+    const isEndOfParagraph = currentParagraph.length >= 2 && (
+      hasTopicStart ||
+      currentParagraph.length >= 4 ||
+      sentence.length > 100
     );
 
     if (isEndOfParagraph) {

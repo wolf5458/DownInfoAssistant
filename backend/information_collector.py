@@ -186,7 +186,10 @@ def _deduplicate_sentences(text: str) -> str:
     """Remove duplicate sentences while preserving order.
 
     Handles the common issue where source content has repeated sentences.
-    Also handles Chinese semicolon as sentence separator.
+    Also handles duplicates separated by Chinese semicolons (金绒网 pattern).
+    Note:
+    - We don't use English period (.) because it would break decimal numbers
+      like "14.2%" into "14." and "2%".
     """
     if not text:
         return ""
@@ -194,8 +197,38 @@ def _deduplicate_sentences(text: str) -> str:
     # Normalize whitespace first
     text = re.sub(r"\s+", " ", text).strip()
 
-    # Split by Chinese/English sentence endings, including Chinese semicolon
-    sentences = re.split(r'(?<=[。！？；.!?])\s*', text)
+    # Step 1: Deduplicate clauses separated by Chinese semicolon + space
+    # This handles the 金绒网 pattern: "clause； clause；" and suffix duplicates
+    if "； " in text:
+        parts = text.split("；")
+        seen_parts = set()
+        unique_parts = []
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+
+            # Check for exact duplicate
+            if part in seen_parts:
+                continue
+
+            # Check if this part is a suffix of a previous part (copy-paste error)
+            is_suffix = False
+            for prev in unique_parts:
+                if prev.endswith(part) and len(part) < len(prev):
+                    is_suffix = True
+                    break
+
+            if not is_suffix:
+                seen_parts.add(part)
+                unique_parts.append(part)
+
+        text = "；".join(unique_parts)
+        if not text.endswith("；") and not text.endswith("。"):
+            text += "；"
+
+    # Step 2: Split by Chinese sentence endings for sentence-level dedup
+    sentences = re.split(r'(?<=[。！？])\s*', text)
 
     seen = set()
     unique = []
@@ -203,10 +236,8 @@ def _deduplicate_sentences(text: str) -> str:
         sent = sent.strip()
         if not sent:
             continue
-        # Normalize for comparison (ignore whitespace differences)
-        key = sent
-        if key not in seen:
-            seen.add(key)
+        if sent not in seen:
+            seen.add(sent)
             unique.append(sent)
 
     return "".join(unique)
