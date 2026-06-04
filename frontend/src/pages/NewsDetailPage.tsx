@@ -37,6 +37,64 @@ function extractInlineImages(content: string): string[] {
   return matches ? Array.from(new Set(matches)).slice(0, 4) : [];
 }
 
+/**
+ * 智能格式化内容：
+ * 1. 移除重复的句子或段落
+ * 2. 按语义分割段落（句号后跟空格或换行）
+ * 3. 保持合理的段落长度
+ */
+function formatContent(content: string): string[] {
+  if (!content) return [];
+
+  // 先清理多余空白
+  let text = content.replace(/\s+/g, ' ').trim();
+
+  // 分割为句子（中文句号、英文句号、感叹号、问号后跟空格或结束）
+  const sentences = text.split(/(?<=[。！？.!?])\s*/);
+
+  // 去重并保留顺序
+  const seen = new Set<string>();
+  const uniqueSentences: string[] = [];
+
+  for (const sentence of sentences) {
+    const normalized = sentence.trim();
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      uniqueSentences.push(normalized);
+    }
+  }
+
+  // 将句子按语义分组为段落（每3-5句一段，或按主题词分段）
+  const paragraphs: string[] = [];
+  let currentParagraph: string[] = [];
+
+  const topicKeywords = ['原毛', '寝具', '服装', '睡袋', '羽绒', '出口', '进口', '价格', '市场', '企业'];
+
+  for (const sentence of uniqueSentences) {
+    currentParagraph.push(sentence);
+
+    // 检查是否遇到新主题
+    const hasTopic = topicKeywords.some(kw => sentence.startsWith(kw));
+    const isEndOfParagraph = currentParagraph.length >= 3 && (
+      hasTopic ||
+      currentParagraph.length >= 5 ||
+      sentence.endsWith('。') && sentence.length > 50
+    );
+
+    if (isEndOfParagraph) {
+      paragraphs.push(currentParagraph.join(''));
+      currentParagraph = [];
+    }
+  }
+
+  // 添加最后一段
+  if (currentParagraph.length > 0) {
+    paragraphs.push(currentParagraph.join(''));
+  }
+
+  return paragraphs.filter(p => p.trim().length > 0);
+}
+
 export function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -88,7 +146,8 @@ export function NewsDetailPage() {
 
   const summaryText = news.summary || news.excerpt || '';
   const fullContent = news.content || '';
-  const hasFullContent = fullContent && fullContent.trim().length > summaryText.trim().length;
+  const contentParagraphs = formatContent(fullContent);
+  const hasFullContent = contentParagraphs.length > 0;
   const showOriginal = isValidExternalUrl(news.sourceUrl);
   const transient = isTransientLink(news.sourceUrl);
   const inlineImages = extractInlineImages(fullContent);
@@ -132,7 +191,7 @@ export function NewsDetailPage() {
           {news.title}
         </h1>
 
-        {/* 第二层：精华摘要 + 查看原文 CTA（悬挂在顶部） */}
+        {/* 摘要卡片 */}
         {summaryText && (
           <div className="mb-6 p-4 rounded-lg bg-primary/5 border-l-4 border-primary">
             <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1.5">摘要</div>
@@ -142,6 +201,7 @@ export function NewsDetailPage() {
           </div>
         )}
 
+        {/* 查看原文 CTA */}
         {showOriginal && (
           <div className="mb-6 flex items-center justify-between rounded-lg bg-bg border border-border px-4 py-3">
             <div>
@@ -167,13 +227,18 @@ export function NewsDetailPage() {
           </div>
         )}
 
-        {/* 第二层正文（图文总结） */}
+        {/* 正文内容 - 格式化显示 */}
         <div className="border-t border-border pt-6">
           {hasFullContent ? (
             <div className="space-y-4">
-              <div className="text-text-secondary leading-relaxed whitespace-pre-wrap">
-                {fullContent}
-              </div>
+              {contentParagraphs.map((paragraph, index) => (
+                <p
+                  key={index}
+                  className="text-text-secondary leading-relaxed text-base"
+                >
+                  {paragraph}
+                </p>
+              ))}
               {inlineImages.length > 0 && (
                 <div className="grid grid-cols-2 gap-3 mt-4">
                   {inlineImages.map((src) => (
