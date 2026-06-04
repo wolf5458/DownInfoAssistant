@@ -62,7 +62,7 @@ export function AdminGuard({ children }: AdminGuardProps) {
       } else {
         setError(data.detail || '密码错误');
       }
-    } catch (e) {
+    } catch {
       setError('连接失败，请检查网络');
     } finally {
       setLoading(false);

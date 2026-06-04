@@ -62,6 +62,22 @@ const taskTypeLabels: Record<string, string> = {
   source_discovery: '发现文章',
 };
 
+function metricCount(value: any, preferredKeys = ['deleted', 'updated', 'inserted', 'success']) {
+  if (typeof value === 'number') return value;
+  if (value && typeof value === 'object') {
+    for (const key of preferredKeys) {
+      if (typeof value[key] === 'number') return value[key];
+    }
+  }
+  return 0;
+}
+
+function noticeClass(tone: 'success' | 'warning' | 'error') {
+  if (tone === 'error') return 'bg-down/10 text-down border border-down/20';
+  if (tone === 'warning') return 'bg-amber-50 text-amber-800 border border-amber-200';
+  return 'bg-up/10 text-up border border-up/20';
+}
+
 function handleUnauthorized(res: Response) {
   if (res.status !== 401) return false;
   localStorage.removeItem('admin_token');
@@ -116,8 +132,10 @@ export function DataCollectPage() {
       });
       if (handleUnauthorized(res)) return;
       const data = await res.json();
+      const wechat = data.wechat || {};
+      const health = data.health || {};
       setCollectResult(data.status === 'success' || data.status === 'degraded'
-        ? `流水线完成：新增 ${data.inserted || 0} 条内容，去重 ${data.deduped || 0} 条，${data.status === 'degraded' ? '存在健康警告' : '状态正常'}`
+        ? `流水线完成：新增 ${data.inserted || 0} 条，去重 ${metricCount(data.deduped, ['deleted'])} 条，重评分 ${metricCount(data.rescored, ['updated'])} 条；微信处理 ${wechat.processed || 0} 条，成功 ${wechat.success || 0}，失败 ${wechat.failed || 0}；${health.ok ? '健康状态正常' : `健康警告：${(health.issues || []).join('；') || '待检查'}`}`
         : `流水线异常：${data.error || data.status}`);
       setLastCollectTime(new Date().toLocaleString('zh-CN'));
       loadPipelineRuns();
@@ -259,7 +277,9 @@ export function DataCollectPage() {
           {lastCollectTime && <span className="text-sm text-text-muted">上次: {lastCollectTime}</span>}
         </div>
         {collectResult && (
-          <div className={`mt-4 p-4 rounded-lg text-sm ${collectResult.includes('失败') || collectResult.includes('异常') ? 'bg-down/10 text-down' : 'bg-up/10 text-up'}`}>
+          <div className={`mt-4 p-4 rounded-lg text-sm ${
+            noticeClass(collectResult.includes('失败') || collectResult.includes('异常') ? 'error' : collectResult.includes('健康警告') ? 'warning' : 'success')
+          }`}>
             {collectResult}
           </div>
         )}
@@ -399,7 +419,9 @@ export function DataCollectPage() {
         )}
 
         {wechatResult && (
-          <div className={`mt-4 p-3 rounded-lg text-sm ${wechatResult.includes('失败') ? 'bg-down/10 text-down' : 'bg-up/10 text-up'}`}>
+          <div className={`mt-4 p-3 rounded-lg text-sm ${
+            noticeClass(wechatResult.includes('失败') ? 'error' : wechatResult.includes('需补') ? 'warning' : 'success')
+          }`}>
             {wechatResult}
           </div>
         )}

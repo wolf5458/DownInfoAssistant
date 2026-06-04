@@ -4,10 +4,12 @@
 import requests
 import json
 import time
+from datetime import datetime
 import sys
+import os
 
-BASE = "http://localhost:8000"  # Backend direct
-PROXY = "http://localhost:5183"  # Frontend proxy
+BASE = os.getenv("DOWNINFO_E2E_API", "http://localhost:8000")  # Backend direct
+PROXY = os.getenv("DOWNINFO_E2E_PROXY", "http://localhost:5183")  # Frontend proxy
 results = []
 
 def check(name, condition, detail=""):
@@ -136,48 +138,10 @@ if sources:
     s = sources[0]
     check("Source has id+name+status", bool(s.get("id") and s.get("name") and s.get("status")), f"id={s.get('id')} name={s.get('name','')[:20]}")
 
-# Find a pending source for approve/reject test
-pending = [s for s in sources if s.get("status") == "pending"]
-check("Has pending sources", len(pending) > 0, f"{len(pending)}")
-
-if pending:
-    pid = pending[0]["id"]
-    r = api("POST", f"/api/admin/sources/{pid}/approve", headers=headers)
-    check(f"Approve source {pid}", r.status_code == 200, r.text[:80])
-
-    # Verify it changed
-    r = api("GET", "/api/admin/sources?status=all", headers=headers)
-    updated = r.json().get("sources", [])
-    approved = [s for s in updated if s["id"] == pid and s["status"] == "active"]
-    check("Approve actually changed status", len(approved) > 0, f"status={approved[0]['status'] if approved else 'not found'}")
-
-    # Reject it back
-    r = api("POST", f"/api/admin/sources/{pid}/reject", headers=headers)
-    check(f"Reject source {pid}", r.status_code == 200, r.text[:80])
-
-    r = api("GET", "/api/admin/sources?status=all", headers=headers)
-    updated = r.json().get("sources", [])
-    rejected = [s for s in updated if s["id"] == pid and s["status"] == "rejected"]
-    check("Reject actually changed status", len(rejected) > 0)
-
-# Batch operations — use first 3 non-active sources
-batch_targets = [s["id"] for s in sources if s.get("status") not in ("active",)][:3]
-if batch_targets:
-    r = api("POST", "/api/admin/sources/batch",
-            json={"action": "reject", "ids": batch_targets},
-            headers=headers)
-    check("Batch reject", r.status_code == 200, r.text[:100])
-    batch_res = r.json()
-    check("Batch returned success count", batch_res.get("success", 0) > 0, str(batch_res))
-    # Verify in DB
-    r = api("GET", "/api/admin/sources?status=all", headers=headers)
-    after = r.json().get("sources", [])
-    all_rejected = all(
-        s["status"] == "rejected"
-        for s in after
-        if s["id"] in batch_targets
-    )
-    check("Batch reject verified in DB", all_rejected, "all rejected" if all_rejected else "some not rejected")
+status_values = {s.get("status") for s in sources}
+check("Sources include valid statuses", status_values.issubset({"active", "pending", "paused", "rejected", "disabled"}), str(sorted(status_values)))
+wechat_sources = [s for s in sources if s.get("source_type") == "wechat" or str(s.get("url", "")).startswith("wechat://")]
+check("Wechat sources visible", len(wechat_sources) > 0, f"{len(wechat_sources)} wechat sources")
 
 # ══════════════════════════════════════════
 # Phase 4: Admin Knowledge CRUD
@@ -192,14 +156,18 @@ if know_list:
     k = know_list[0]
     check("Knowledge item has id+title+category", bool(k.get("id") and k.get("title")), f"id={k.get('id')} title={k.get('title','')[:25]}")
 
-# Create
+# Create and clean up every item this script creates.
+run_tag = datetime.now().strftime("%Y%m%d%H%M%S")
+created_ids = []
 r = api("POST", "/api/admin/knowledge",
-        json={"title": "E2E-羽绒基础", "content": "测试创建内容", "category": "原料知识", "tags": "羽绒,鸭绒"},
+        json={"title": f"E2E-{run_tag}-羽绒基础", "content": "测试创建内容", "category": "原料知识", "tags": "羽绒,鸭绒"},
         headers=headers)
 check("Create knowledge", r.status_code == 200)
 create_res = r.json()
 new_id = create_res.get("id")
 check("Create returns id", new_id is not None and new_id > 0, f"id={new_id}")
+if new_id:
+    created_ids.append(new_id)
 
 # Read back
 r = api("GET", "/api/admin/knowledge?category=原料知识", headers=headers)
@@ -207,7 +175,7 @@ check("Filter by category", r.status_code == 200, f"{len(r.json())} items")
 
 # Update
 r = api("PUT", f"/api/admin/knowledge/{new_id}",
-        json={"title": "E2E-羽绒基础-更新", "content": "更新后的内容", "category": "质量标准"},
+        json={"title": f"E2E-{run_tag}-羽绒基础-更新", "content": "更新后的内容", "category": "质量标准"},
         headers=headers)
 check("Update knowledge", r.status_code == 200, r.text[:50])
 
@@ -220,9 +188,9 @@ check("Update verified in DB", len(updated_item) > 0 and updated_item[0].get("ca
 # Batch import
 r = api("POST", "/api/admin/knowledge/batch-import",
         json={"items": [
-            {"title": "批量-蓬松度", "content": "衡量保暖性", "category": "质量标准", "tags": "蓬松度"},
-            {"title": "批量-充绒量", "content": "填充重量", "category": "质量标准", "tags": "充绒量"},
-            {"title": "批量-含绒量", "content": "绒子占比", "category": "质量标准", "tags": "含绒量"},
+            {"title": f"E2E-{run_tag}-批量-蓬松度", "content": "衡量保暖性", "category": "质量标准", "tags": "蓬松度"},
+            {"title": f"E2E-{run_tag}-批量-充绒量", "content": "填充重量", "category": "质量标准", "tags": "充绒量"},
+            {"title": f"E2E-{run_tag}-批量-含绒量", "content": "绒子占比", "category": "质量标准", "tags": "含绒量"},
         ]},
         headers=headers)
 check("Batch import", r.status_code == 200)
@@ -233,14 +201,18 @@ check("Batch imported all 3", import_res.get("imported") == 3, f"imported={impor
 r = api("GET", "/api/admin/knowledge", headers=headers)
 final_count = len(r.json())
 check("Total count increased by 4", final_count >= len(know_list) + 4, f"was={len(know_list)}, now={final_count}")
+created_titles = {f"E2E-{run_tag}-批量-蓬松度", f"E2E-{run_tag}-批量-充绒量", f"E2E-{run_tag}-批量-含绒量"}
+for item in r.json():
+    if item.get("title") in created_titles:
+        created_ids.append(item["id"])
 
-# Delete
-r = api("DELETE", f"/api/admin/knowledge/{new_id}", headers=headers)
-check("Delete knowledge", r.status_code == 200, r.text[:50])
+for kid in created_ids:
+    r = api("DELETE", f"/api/admin/knowledge/{kid}", headers=headers)
+    check(f"Delete knowledge {kid}", r.status_code == 200, r.text[:50])
 # Verify gone
 r = api("GET", "/api/admin/knowledge", headers=headers)
 after_delete = r.json()
-still_there = [k for k in after_delete if k.get("id") == new_id]
+still_there = [k for k in after_delete if str(k.get("title", "")).startswith(f"E2E-{run_tag}-")]
 check("Delete verified", len(still_there) == 0, "gone" if not still_there else f"still present: {still_there}")
 
 # ══════════════════════════════════════════

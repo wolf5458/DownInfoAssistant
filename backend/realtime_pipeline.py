@@ -201,12 +201,12 @@ def run_realtime_pipeline(hours: int = 48, use_ai: bool = None) -> Dict:
             "ranAt": run_record["finished_at"],
         }
 
-    # 持久化运行记录
+    # 持久化运行记录。不要静默吞掉错误，否则后台会让人误以为没有运行过。
     try:
         from database import insert_pipeline_run
-        insert_pipeline_run(run_record)
-    except Exception:
-        pass
+        result["runRecordId"] = insert_pipeline_run(run_record)
+    except Exception as exc:
+        result["runRecordError"] = str(exc)
 
     return result
 

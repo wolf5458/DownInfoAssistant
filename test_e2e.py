@@ -4,9 +4,11 @@
 import requests
 import json
 import time
+from datetime import datetime
+import os
 import sys
 
-BASE = "http://localhost:5182"
+BASE = os.getenv("DOWNINFO_E2E_BASE", "http://localhost:8000")
 results = []
 
 def check(name, condition, detail=""):
@@ -57,24 +59,8 @@ print("\n═══ Phase 3: 信息源管理 ═══")
 r = api("GET", "/api/admin/sources?status=all", headers={"Authorization": f"Bearer {token}"})
 check("GET /api/admin/sources", r.status_code == 200, f"total={r.json().get('total',0)}")
 sources = r.json().get("sources", [])
-source_ids = [s["id"] for s in sources if s.get("status") == "pending"]
-check("Found pending sources", len(source_ids) > 0, f"{len(source_ids)} pending")
-
-if source_ids:
-    test_id = source_ids[0]
-    r = api("POST", f"/api/admin/sources/{test_id}/approve", headers={"Authorization": f"Bearer {token}"})
-    check(f"POST /api/admin/sources/{test_id}/approve", r.status_code == 200, r.text[:50])
-
-    r = api("POST", f"/api/admin/sources/{test_id}/reject", headers={"Authorization": f"Bearer {token}"})
-    check(f"POST /api/admin/sources/{test_id}/reject", r.status_code == 200, r.text[:50])
-
-# Batch operations
-batch_ids = [s["id"] for s in sources[:3] if s.get("status") != "active"]
-if batch_ids:
-    r = api("POST", "/api/admin/sources/batch",
-            json={"action": "reject", "ids": batch_ids},
-            headers={"Authorization": f"Bearer {token}"})
-    check("POST /api/admin/sources/batch", r.status_code == 200, r.text[:100])
+check("Sources include managed statuses", all(s.get("status") in ("active", "pending", "paused", "rejected", "disabled") for s in sources), "read-only check")
+check("Sources include wechat entries", any(str(s.get("url", "")).startswith("wechat://") for s in sources), "wechat source visible")
 
 # ── Phase 4: Admin Knowledge CRUD ──
 print("\n═══ Phase 4: 知识库 CRUD ═══")
@@ -82,11 +68,16 @@ print("\n═══ Phase 4: 知识库 CRUD ═══")
 r = api("GET", "/api/admin/knowledge", headers={"Authorization": f"Bearer {token}"})
 check("GET /api/admin/knowledge (list)", r.status_code == 200, f"count={len(r.json())}")
 
+run_tag = datetime.now().strftime("%Y%m%d%H%M%S")
+created_ids = []
+
 r = api("POST", "/api/admin/knowledge",
-        json={"title": "E2E测试", "content": "端到端测试内容", "category": "原料知识", "tags": "测试"},
+        json={"title": f"E2E-{run_tag}-测试", "content": "端到端测试内容", "category": "原料知识", "tags": "测试"},
         headers={"Authorization": f"Bearer {token}"})
 check("POST /api/admin/knowledge (create)", r.status_code == 200, r.text[:80])
 new_id = r.json().get("id")
+if new_id:
+    created_ids.append(new_id)
 
 if new_id:
     r = api("PUT", f"/api/admin/knowledge/{new_id}",
@@ -97,14 +88,24 @@ if new_id:
     r = api("DELETE", f"/api/admin/knowledge/{new_id}",
             headers={"Authorization": f"Bearer {token}"})
     check(f"DELETE /api/admin/knowledge/{new_id} (delete)", r.status_code == 200, r.text[:50])
+    created_ids.remove(new_id)
 
 r = api("POST", "/api/admin/knowledge/batch-import",
         json={"items": [
-            {"title": "批量A", "content": "内容A", "category": "质量标准"},
-            {"title": "批量B", "content": "内容B", "category": "采购指南"},
+            {"title": f"E2E-{run_tag}-批量A", "content": "内容A", "category": "质量标准"},
+            {"title": f"E2E-{run_tag}-批量B", "content": "内容B", "category": "采购指南"},
         ]},
         headers={"Authorization": f"Bearer {token}"})
 check("POST /api/admin/knowledge/batch-import", r.status_code == 200, r.text[:100])
+
+r = api("GET", "/api/admin/knowledge", headers={"Authorization": f"Bearer {token}"})
+for item in r.json():
+    if str(item.get("title", "")).startswith(f"E2E-{run_tag}-"):
+        created_ids.append(item["id"])
+for kid in sorted(set(created_ids)):
+    r = api("DELETE", f"/api/admin/knowledge/{kid}",
+            headers={"Authorization": f"Bearer {token}"})
+    check(f"DELETE /api/admin/knowledge/{kid} (cleanup)", r.status_code == 200, r.text[:50])
 
 # ── Phase 5: Admin Config ──
 print("\n═══ Phase 5: 系统设置 ═══")

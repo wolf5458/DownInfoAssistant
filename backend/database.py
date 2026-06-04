@@ -15,15 +15,23 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
 from contextlib import contextmanager
 
-# 数据库文件路径
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "downinfo.db")
+def _default_db_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "downinfo.db")
+
+
+DB_PATH = _default_db_path()
 
 
 def get_db_path() -> str:
-    """获取数据库路径，确保目录存在"""
-    db_dir = os.path.dirname(DB_PATH)
+    """获取数据库路径，确保目录存在。
+
+    生产默认使用仓库内置数据库；测试、预发或独立部署可通过
+    DOWNINFO_DB_PATH 指向隔离的数据文件，避免端到端测试污染生产库。
+    """
+    db_path = os.getenv("DOWNINFO_DB_PATH") or DB_PATH
+    db_dir = os.path.dirname(os.path.abspath(db_path))
     os.makedirs(db_dir, exist_ok=True)
-    return DB_PATH
+    return db_path
 
 
 @contextmanager
@@ -703,6 +711,16 @@ def delete_knowledge(id: int) -> int:
 
 def insert_pipeline_run(run: Dict) -> int:
     """插入一条流水线运行记录"""
+    def count_metric(value: Any, preferred_keys: tuple = ("deleted", "updated", "inserted", "success")) -> int:
+        if isinstance(value, dict):
+            for key in preferred_keys:
+                if isinstance(value.get(key), (int, float)):
+                    return int(value.get(key) or 0)
+            return 0
+        if isinstance(value, (int, float)):
+            return int(value)
+        return 0
+
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -719,12 +737,12 @@ def insert_pipeline_run(run: Dict) -> int:
             run.get("hours"),
             run.get("ai_enabled"),
             run.get("seed_added"),
-            run.get("inserted"),
+            count_metric(run.get("inserted")),
             json.dumps(run.get("wechat_task_result"), ensure_ascii=False) if run.get("wechat_task_result") else None,
             json.dumps(run.get("wechat_result"), ensure_ascii=False) if run.get("wechat_result") else None,
-            run.get("deduped"),
-            run.get("rescored"),
-            run.get("source_metrics_updated"),
+            count_metric(run.get("deduped"), ("deleted", "canonicalized")),
+            count_metric(run.get("rescored"), ("updated", "deleted", "checked")),
+            count_metric(run.get("source_metrics_updated")),
             json.dumps(run.get("maintenance"), ensure_ascii=False) if run.get("maintenance") else None,
             json.dumps(run.get("health"), ensure_ascii=False) if run.get("health") else None,
             json.dumps(run.get("fresh_status"), ensure_ascii=False) if run.get("fresh_status") else None,

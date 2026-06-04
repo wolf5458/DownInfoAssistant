@@ -26,14 +26,14 @@ from data_model import (
     STANDARD_NAMES, FEATHER_TYPE_NAMES, FEATHER_TYPE_ALIASES, STANDARD_ALIASES,
     DataValidator, PriceCalculator, generate_sku, parse_sku,
 )
-from database import insert_prices_batch, get_prices_by_date
+from database import get_db_path, insert_prices_batch, get_prices_by_date
 
 # ── 范围 ──
 START_DATE = datetime(2026, 3, 1)
 END_DATE = datetime(2026, 6, 2)
 SOURCES = ["cn_down", "cfd", "downmall"]
 
-DB_PATH = os.path.join(_BACKEND, "data", "downinfo.db")
+DB_PATH = get_db_path()
 
 
 RAW_DOWN_STANDARDS = {"RD", "RF"}

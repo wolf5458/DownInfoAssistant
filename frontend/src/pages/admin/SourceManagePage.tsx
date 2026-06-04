@@ -95,7 +95,7 @@ export function SourceManagePage() {
         loadSources();
         setDiscoverStatus(null);
       }, 5000);
-    } catch (e) {
+    } catch {
       setDiscoverStatus('启动失败');
     }
   };
@@ -114,7 +114,7 @@ export function SourceManagePage() {
       setDiscoverStatus(data.message || '精选源写入完成');
       loadSources();
       setTimeout(() => setDiscoverStatus(null), 4000);
-    } catch (e) {
+    } catch {
       setDiscoverStatus('写入精选源失败');
     }
   };
@@ -257,7 +257,11 @@ export function SourceManagePage() {
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
       return next;
     });
   };
