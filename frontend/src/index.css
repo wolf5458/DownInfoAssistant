@@ -33,6 +33,14 @@
   --transition-fast: 150ms;
   --transition-normal: 250ms;
   --transition-slow: 400ms;
+
+  /* Breakpoints - 响应式断点 */
+  --breakpoint-xs: 375px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
 }
 
 :root,
@@ -214,6 +222,47 @@ svg {
 }
 
 /* ═══════════════════════════════════════════════════
+   RESPONSIVE UTILITIES
+   ═══════════════════════════════════════════════════ */
+
+/* 响应式字体大小 */
+@media (max-width: 640px) {
+  html {
+    font-size: 15px;
+  }
+
+  .text-responsive-sm {
+    font-size: 0.875rem;
+  }
+
+  .text-responsive-base {
+    font-size: 0.9375rem;
+  }
+}
+
+/* 响应式间距 */
+@media (max-width: 768px) {
+  .p-responsive {
+    padding: 1rem;
+  }
+
+  .gap-responsive {
+    gap: 0.75rem;
+  }
+}
+
+/* 响应式网格 */
+@media (max-width: 640px) {
+  .grid-responsive-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid-responsive-1 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+}
+
+/* ═══════════════════════════════════════════════════
    MOBILE SPECIFIC ADJUSTMENTS
    ═══════════════════════════════════════════════════ */
 
@@ -238,12 +287,39 @@ svg {
   ::-webkit-scrollbar {
     display: none;
   }
+
+  /* 表格横向滚动 */
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 卡片在小屏幕上全宽 */
+  .card-fullwidth-mobile {
+    width: 100%;
+    max-width: none;
+  }
 }
 
 /* Pull-to-refresh area */
 @media (max-width: 1024px) {
   body {
     overscroll-behavior-y: contain;
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   TABLET SPECIFIC ADJUSTMENTS
+   ═══════════════════════════════════════════════════ */
+@media (min-width: 768px) and (max-width: 1024px) {
+  /* 平板上使用2列网格 */
+  .grid-tablet-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 平板上的卡片布局 */
+  .card-tablet {
+    max-width: 50%;
   }
 }
 
@@ -419,9 +495,11 @@ svg {
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.card-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.1);
+@media (min-width: 1024px) {
+  .card-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.1);
+  }
 }
 
 /* Focus ring animation */
@@ -479,4 +557,119 @@ svg {
 
 .btn-press:active {
   transform: scale(0.97);
+}
+
+/* ═══════════════════════════════════════════════════
+   RESPONSIVE TABLE STYLES
+   ═══════════════════════════════════════════════════ */
+
+/* 移动端表格滚动容器 */
+.table-scroll-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  -ms-overflow-style: -ms-autohiding-scrollbar;
+}
+
+/* 移动端隐藏某些表格列 */
+@media (max-width: 640px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+}
+
+/* 平板隐藏某些表格列 */
+@media (max-width: 768px) {
+  .hide-on-tablet {
+    display: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   RESPONSIVE CARD GRID
+   ═══════════════════════════════════════════════════ */
+
+/* 价格卡片网格 - 移动端自适应 */
+.price-card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .price-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .price-card-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* 新闻卡片网格 */
+.news-card-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .news-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .news-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   RESPONSIVE TYPOGRAPHY
+   ═══════════════════════════════════════════════════ */
+
+/* 标题响应式 */
+.heading-responsive {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+@media (min-width: 768px) {
+  .heading-responsive {
+    font-size: 1.875rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .heading-responsive {
+    font-size: 2.25rem;
+  }
+}
+
+/* 内容区域最大宽度 */
+.content-max-width {
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (min-width: 768px) {
+  .content-max-width {
+    max-width: 42rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .content-max-width {
+    max-width: 48rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .content-max-width {
+    max-width: 56rem;
+  }
 }
