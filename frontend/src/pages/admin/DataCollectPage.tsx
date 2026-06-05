@@ -50,6 +50,20 @@ interface WechatExporterStatus {
   message: string;
 }
 
+interface AdminTask {
+  id: string;
+  taskType: string;
+  label: string;
+  status: 'queued' | 'running' | 'success' | 'degraded' | 'failed';
+  progress: number;
+  message: string;
+  startedAt: string;
+  finishedAt?: string | null;
+  result?: any;
+  error?: string | null;
+  logs: { time: string; message: string }[];
+}
+
 const queueStatusLabels: Record<string, string> = {
   pending: '待处理',
   running: '处理中',
@@ -63,20 +77,25 @@ const taskTypeLabels: Record<string, string> = {
   source_discovery: '发现文章',
 };
 
-function metricCount(value: any, preferredKeys = ['deleted', 'updated', 'inserted', 'success']) {
-  if (typeof value === 'number') return value;
-  if (value && typeof value === 'object') {
-    for (const key of preferredKeys) {
-      if (typeof value[key] === 'number') return value[key];
-    }
-  }
-  return 0;
-}
-
 function noticeClass(tone: 'success' | 'warning' | 'error') {
   if (tone === 'error') return 'bg-down/10 text-down border border-down/20';
   if (tone === 'warning') return 'bg-amber-50 text-amber-800 border border-amber-200';
   return 'bg-up/10 text-up border border-up/20';
+}
+
+function taskStatusLabel(status: AdminTask['status']) {
+  return status === 'queued' ? '排队中'
+    : status === 'running' ? '运行中'
+      : status === 'success' ? '完成'
+        : status === 'degraded' ? '有警告'
+          : '失败';
+}
+
+function taskStatusClass(status: AdminTask['status']) {
+  if (status === 'failed') return 'bg-down/10 text-down border-down/20';
+  if (status === 'degraded') return 'bg-amber-50 text-amber-800 border-amber-200';
+  if (status === 'success') return 'bg-up/10 text-up border-up/20';
+  return 'bg-primary/10 text-primary border-primary/20';
 }
 
 interface SourceSchedule {
@@ -85,17 +104,20 @@ interface SourceSchedule {
   enabled: boolean;
   cron: string;
   description: string;
+  lastRun?: string | null;
+  nextRun?: string | null;
 }
 
 interface ScheduleConfig {
   enabled: boolean;
   last_run: string | null;
+  last_run_by_source?: Record<string, string>;
   jobs_running: boolean;
   jobs: { id: string; name: string; source: string; next_run: string | null }[];
   sources: SourceSchedule[];
 }
 
-function ScheduleSection() {
+function ScheduleSection({ onTaskStarted }: { onTaskStarted?: () => void }) {
   const [schedule, setSchedule] = useState<ScheduleConfig | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -152,14 +174,16 @@ function ScheduleSection() {
     setLoading(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/admin/collect/run?sources=${sourceKey}`, {
+      const res = await fetch('/api/admin/tasks', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskType: 'source', sources: sourceKey }),
       });
       if (handleUnauthorized(res)) return;
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '执行失败'); }
       const data = await res.json();
-      setMessage(data.status === 'success' ? `${sources.find(s => s.key === sourceKey)?.label || sourceKey} 采集完成` : `采集异常: ${data.error || data.status}`);
+      setMessage(`${sources.find(s => s.key === sourceKey)?.label || sourceKey} 已进入后台任务：${data.id}`);
+      onTaskStarted?.();
       loadSchedule();
     } catch (e) { setMessage(e instanceof Error ? e.message : '执行失败'); }
     finally { setLoading(false); }
@@ -209,6 +233,10 @@ function ScheduleSection() {
                 className="px-3 py-1.5 border border-primary text-primary rounded-md text-xs font-medium hover:bg-primary/5 transition-fast disabled:opacity-50 whitespace-nowrap">
                 立即采集
               </button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
+              <span>上次: {src.lastRun ? new Date(src.lastRun).toLocaleString('zh-CN') : '尚未执行'}</span>
+              <span>下次: {src.nextRun ? new Date(src.nextRun).toLocaleString('zh-CN') : src.enabled ? '等待调度器注册' : '已禁用'}</span>
             </div>
           </div>
         ))}
@@ -264,12 +292,26 @@ export function DataCollectPage() {
 
   // Pipeline
   const [pipelineRuns, setPipelineRuns] = useState<PipelineRun[]>([]);
+  const [adminTasks, setAdminTasks] = useState<AdminTask[]>([]);
+  const [startingTask, setStartingTask] = useState(false);
 
   useEffect(() => {
     loadWechatQueue();
     loadWechatExporterStatus();
     loadPipelineRuns();
+    loadAdminTasks();
   }, []);
+
+  useEffect(() => {
+    const hasRunningTask = adminTasks.some(t => t.status === 'queued' || t.status === 'running');
+    if (!hasRunningTask) return;
+    const timer = window.setInterval(() => {
+      loadAdminTasks();
+      loadPipelineRuns();
+      loadWechatQueue();
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [adminTasks]);
 
   // ── Pipeline ──
   const loadPipelineRuns = async () => {
@@ -281,43 +323,58 @@ export function DataCollectPage() {
     } catch { /* silent */ }
   };
 
-  const runFullPipeline = async () => {
-    setCollecting(true);
-    setCollectResult(null);
+  const loadAdminTasks = async () => {
     try {
-      const res = await fetch('/api/admin/realtime/run', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}` },
-      });
+      const res = await fetch('/api/admin/tasks?limit=8', { headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}` } });
       if (handleUnauthorized(res)) return;
       const data = await res.json();
-      const wechat = data.wechat || {};
-      const health = data.health || {};
-      setCollectResult(data.status === 'success' || data.status === 'degraded'
-        ? `流水线完成：新增 ${data.inserted || 0} 条，去重 ${metricCount(data.deduped, ['deleted'])} 条，重评分 ${metricCount(data.rescored, ['updated'])} 条；微信处理 ${wechat.processed || 0} 条，成功 ${wechat.success || 0}，失败 ${wechat.failed || 0}；${health.ok ? '健康状态正常' : `健康警告：${(health.issues || []).join('；') || '待检查'}`}`
-        : `流水线异常：${data.error || data.status}`);
+      setAdminTasks(data.tasks || []);
+    } catch { /* silent */ }
+  };
+
+  const startAdminTask = async (payload: { taskType: string; sources?: string; hours?: number; limit?: number }) => {
+    setStartingTask(true);
+    setCollectResult(null);
+    try {
+      const res = await fetch('/api/admin/tasks', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || '任务启动失败'); }
+      const data = await res.json();
+      setCollectResult(`后台任务已启动：${data.label}（${data.id}）。可在下方“后台任务”查看进度。`);
       setLastCollectTime(new Date().toLocaleString('zh-CN'));
+      setAdminTasks(prev => [data, ...prev.filter(t => t.id !== data.id)].slice(0, 8));
       loadPipelineRuns();
       loadWechatQueue();
       loadWechatExporterStatus();
-    } catch { setCollectResult('流水线启动失败'); }
-    finally { setCollecting(false); }
+      return data;
+    } catch (e) {
+      setCollectResult(e instanceof Error ? e.message : '任务启动失败');
+      return null;
+    } finally { setStartingTask(false); }
+  };
+
+  const runFullPipeline = async () => {
+    setCollecting(true);
+    try {
+      await startAdminTask({ taskType: 'pipeline', hours: 48 });
+    } finally {
+      setCollecting(false);
+    }
   };
 
   // ── Data collection ──
   const runCollect = async (sources?: string) => {
     setCollecting(true);
-    setCollectResult(null);
     try {
-      const url = sources ? `/api/admin/collect?sources=${sources}` : '/api/admin/collect';
-      const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}` } });
-      if (handleUnauthorized(res)) return;
-      const data = await res.json();
-      setCollectResult(data.message || '采集完成');
-      setLastCollectTime(new Date().toLocaleString('zh-CN'));
-      setLogs(prev => [{ timestamp: new Date().toISOString(), source: sources || 'all', status: 'success', message: data.message || '采集完成' }, ...prev.slice(0, 19)]);
-    } catch { setCollectResult('采集失败'); }
-    finally { setCollecting(false); }
+      const data = await startAdminTask({ taskType: 'collect', sources: sources || 'all' });
+      if (data) setLogs(prev => [{ timestamp: new Date().toISOString(), source: sources || 'all', status: 'running', message: `后台任务已启动：${data.id}` }, ...prev.slice(0, 19)]);
+    } finally {
+      setCollecting(false);
+    }
   };
 
   // ── WeChat ──
@@ -366,29 +423,13 @@ export function DataCollectPage() {
     setOneClickWechat(true);
     setWechatResult(null);
     try {
-      // Step 1: generate discovery tasks
-      const taskRes = await fetch('/api/admin/wechat/source-tasks?limit=30', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}` },
-      });
-      if (handleUnauthorized(taskRes)) return;
-      const taskData = await taskRes.json();
-      const taskMsg = `生成发现任务：新增 ${taskData.inserted || 0}，重新激活 ${taskData.reactivated || 0}`;
-
-      // Step 2: process queue
-      const processRes = await fetch('/api/admin/wechat/process?limit=20', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('admin_token')}` },
-      });
-      if (handleUnauthorized(processRes)) return;
-      const processData = await processRes.json();
-      const processMsg = `处理队列：${processData.processed || 0} 条，成功 ${processData.success || 0}，失败 ${processData.failed || 0}`;
-
-      setWechatResult(`${taskMsg} | ${processMsg}`);
+      const data = await startAdminTask({ taskType: 'wechat', limit: 20 });
+      setWechatResult(data ? `微信采集已进入后台任务：${data.id}` : '一键采集启动失败');
       loadWechatQueue();
       loadWechatExporterStatus();
-    } catch { setWechatResult('一键采集失败'); }
-    finally { setOneClickWechat(false); }
+    } finally {
+      setOneClickWechat(false);
+    }
   };
 
   const enqueueWechatUrls = async () => {
@@ -429,9 +470,9 @@ export function DataCollectPage() {
         <h2 className="font-heading font-semibold text-text mb-4">一键运行全流程</h2>
         <p className="text-sm text-text-muted mb-4">自动采集所有价格+新闻+微信，去重评分维护信源，无需逐一点击。</p>
         <div className="flex items-center gap-4">
-          <button onClick={runFullPipeline} disabled={collecting}
+          <button onClick={runFullPipeline} disabled={collecting || startingTask}
             className="px-6 py-3 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50">
-            {collecting ? '采集中...' : '运行全流程'}
+            {collecting || startingTask ? '正在启动...' : '运行全流程'}
           </button>
           {lastCollectTime && <span className="text-sm text-text-muted">上次: {lastCollectTime}</span>}
         </div>
@@ -444,8 +485,63 @@ export function DataCollectPage() {
         )}
       </div>
 
+      {/* ── 后台任务 ── */}
+      <div className="bg-surface rounded-lg border border-border p-5">
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 className="font-heading font-semibold text-text">后台任务</h2>
+            <p className="text-sm text-text-muted mt-1">采集任务会在后台运行，页面无需等待；失败原因和最近进度会保留在这里。</p>
+          </div>
+          <button onClick={loadAdminTasks}
+            className="px-3 py-2 border border-border text-text-secondary rounded-md text-sm hover:border-primary hover:text-primary transition-fast">
+            刷新
+          </button>
+        </div>
+        {adminTasks.length === 0 ? (
+          <div className="text-sm text-text-muted py-6 text-center">暂无后台任务</div>
+        ) : (
+          <div className="space-y-3">
+            {adminTasks.map((task) => (
+              <div key={task.id} className="border border-border rounded-lg p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-text text-sm">{task.label}</span>
+                      <span className={cn("text-xs px-2 py-0.5 rounded-full border", taskStatusClass(task.status))}>
+                        {taskStatusLabel(task.status)}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs text-text-muted">
+                      {task.id} · {new Date(task.startedAt).toLocaleString('zh-CN')}
+                      {task.finishedAt ? ` ~ ${new Date(task.finishedAt).toLocaleString('zh-CN')}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-xs text-text-muted">{task.progress || 0}%</div>
+                </div>
+                <div className="mt-3 h-2 rounded-full bg-bg overflow-hidden">
+                  <div className={cn("h-full rounded-full transition-all", task.status === 'failed' ? 'bg-down' : task.status === 'degraded' ? 'bg-amber-500' : 'bg-primary')}
+                    style={{ width: `${Math.max(4, task.progress || 0)}%` }} />
+                </div>
+                <div className={cn("mt-3 text-sm", task.status === 'failed' ? 'text-down' : 'text-text-secondary')}>
+                  {task.message || task.error || '等待任务输出'}
+                </div>
+                {task.logs?.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {task.logs.slice(-3).map((log, idx) => (
+                      <div key={`${task.id}-${idx}`} className="text-xs text-text-muted">
+                        {new Date(log.time).toLocaleTimeString('zh-CN')} · {log.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* ── 自动采集调度 ── */}
-      <ScheduleSection />
+      <ScheduleSection onTaskStarted={loadAdminTasks} />
 
       {/* ── 管道运行记录 ── */}
       {pipelineRuns.length > 0 && (
@@ -490,9 +586,9 @@ export function DataCollectPage() {
             <div key={source.id} className="border border-border rounded-lg p-4">
               <h3 className="font-medium text-text mb-1">{source.name}</h3>
               <p className="text-xs text-text-muted mb-3">{source.description}</p>
-              <button onClick={() => runCollect(source.id)} disabled={collecting}
+              <button onClick={() => runCollect(source.id)} disabled={collecting || startingTask}
                 className="w-full px-3 py-2 bg-primary/10 text-primary rounded-md text-sm font-medium hover:bg-primary/20 transition-fast disabled:opacity-50">
-                采集
+                {collecting || startingTask ? '启动中...' : '采集'}
               </button>
             </div>
           ))}
@@ -513,9 +609,9 @@ export function DataCollectPage() {
         </div>
 
         {/* 一键按钮 */}
-        <button onClick={oneClickWechatCollect} disabled={oneClickWechat || collecting}
+        <button onClick={oneClickWechatCollect} disabled={oneClickWechat || collecting || startingTask}
           className="w-full py-3 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50 mb-4">
-          {oneClickWechat ? '一键采集中...' : '一键采集微信文章（生成任务 → 处理队列 → 入库）'}
+          {oneClickWechat || startingTask ? '正在启动...' : '一键采集微信文章（生成任务 → 处理队列 → 入库）'}
         </button>
 
         {/* 稳定通道配置 */}
@@ -629,10 +725,10 @@ export function DataCollectPage() {
         ) : (
           <div className="space-y-2">
             {logs.map((log, i) => (
-              <div key={i} className={`flex items-center gap-4 py-2 px-3 rounded-md text-sm ${log.status === 'success' ? 'bg-up/5' : 'bg-down/5'}`}>
+              <div key={i} className={`flex items-center gap-4 py-2 px-3 rounded-md text-sm ${log.status === 'success' ? 'bg-up/5' : log.status === 'running' ? 'bg-primary/5' : 'bg-down/5'}`}>
                 <span className="text-xs text-text-muted w-40">{new Date(log.timestamp).toLocaleString('zh-CN')}</span>
                 <span className="font-medium text-text w-24">{log.source}</span>
-                <span className={`flex-1 ${log.status === 'success' ? 'text-up' : 'text-down'}`}>{log.message}</span>
+                <span className={`flex-1 ${log.status === 'success' ? 'text-up' : log.status === 'running' ? 'text-primary' : 'text-down'}`}>{log.message}</span>
               </div>
             ))}
           </div>

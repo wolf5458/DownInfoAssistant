@@ -9,6 +9,7 @@
 import json
 import logging
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -100,6 +101,10 @@ def init_scheduler(project_root: str = None):
         from apscheduler.schedulers.background import BackgroundScheduler
         from apscheduler.triggers.cron import CronTrigger
 
+        if _scheduler:
+            _scheduler.shutdown(wait=False)
+            _scheduler = None
+
         _scheduler = BackgroundScheduler()
         cfg = load_schedule_config()
 
@@ -145,13 +150,17 @@ def _run_collection_job(source: str = ""):
         # 知识采集任务
         if source == "knowledge_golddown":
             import subprocess
-            cmd = ["python3", str(backend_dir / "golddown_knowledge_fetcher.py"), "20"]
+            cmd = [sys.executable, str(backend_dir / "golddown_knowledge_fetcher.py"), "20"]
             result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr[-500:] or "金绒网知识采集失败")
             logger.info(f"金绒网知识采集: {result.stdout[:200] if result.stdout else 'done'}")
         elif source == "knowledge_wechat":
             import subprocess
-            cmd = ["python3", str(backend_dir / "wechat_knowledge_fetcher.py"), "10"]
+            cmd = [sys.executable, str(backend_dir / "wechat_knowledge_fetcher.py"), "10"]
             result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr[-500:] or "微信知识采集失败")
             logger.info(f"微信知识采集: {result.stdout[:200] if result.stdout else 'done'}")
         elif source == "golddown":
             # 金绒网 RSS 已在 SEED_SOURCES 中注册，通过 information_collector 采集
@@ -161,10 +170,11 @@ def _run_collection_job(source: str = ""):
         elif source:
             # 价格数据采集
             import subprocess
-            cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch", "--sources", source]
+            cmd = [sys.executable, str(backend_dir / "unified_fetcher.py"), "fetch", "--sources", source]
             result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir.parent))
             if result.returncode != 0:
                 logger.error(f"价格采集失败 [{source}]: {result.stderr[:200]}")
+                raise RuntimeError(result.stderr[-500:] or f"价格采集失败 [{source}]")
         else:
             # 采集所有信息源
             from information_collector import collect_fresh_information
@@ -176,8 +186,15 @@ def _run_collection_job(source: str = ""):
         cfg.setdefault("last_run_by_source", {})[source or "all"] = cfg["last_run"]
         save_schedule_config(cfg)
         logger.info(f"自动采集完成 [{source or 'all'}] [{cfg['last_run']}]")
+        return {"status": "success", "source": source or "all", "lastRun": cfg["last_run"]}
     except Exception as e:
         logger.error(f"自动采集异常 [{source or 'all'}]: {e}")
+        return {"status": "failed", "source": source or "all", "error": str(e)}
+
+
+def run_collection_job(source: str = "") -> dict:
+    """Public wrapper used by admin-triggered background tasks."""
+    return _run_collection_job(source)
 
 
 def get_scheduler_status() -> dict:

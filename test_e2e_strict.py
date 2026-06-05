@@ -145,9 +145,31 @@ wechat_sources = [s for s in sources if s.get("source_type") == "wechat" or str(
 check("Wechat sources visible", len(wechat_sources) > 0, f"{len(wechat_sources)} wechat sources")
 
 # ══════════════════════════════════════════
-# Phase 4: Admin Knowledge CRUD
+# Phase 4: Admin Background Tasks & Scheduler
 # ══════════════════════════════════════════
-print("\n═══ Phase 4: 知识库 CRUD ═══")
+print("\n═══ Phase 4: 后台任务与调度配置 ═══")
+
+r = api("GET", "/api/admin/tasks?limit=5", headers=headers)
+check("Admin tasks list", r.status_code == 200)
+task_data = r.json()
+check("Admin tasks returns array", isinstance(task_data.get("tasks"), list), f"{len(task_data.get('tasks', []))} tasks")
+
+r = api("GET", "/api/admin/collect/schedule", headers=headers)
+check("Collect schedule status", r.status_code == 200)
+schedule_data = r.json()
+schedule_sources = {s.get("key") for s in schedule_data.get("sources", [])}
+check("Schedule exposes all managed collectors", {"cn_down", "cfd", "downmall", "golddown", "knowledge_golddown", "knowledge_wechat"}.issubset(schedule_sources), str(sorted(schedule_sources)))
+check("Schedule reports job state", "jobs_running" in schedule_data and isinstance(schedule_data.get("jobs"), list), f"running={schedule_data.get('jobs_running')}")
+
+r = api("POST", "/api/admin/collect/schedule",
+        json={"enabled": True, "sources": {"cn_down": {"enabled": True, "cron": "bad cron", "description": "invalid"}}},
+        headers=headers)
+check("Invalid cron rejected", r.status_code == 400, r.text[:80])
+
+# ══════════════════════════════════════════
+# Phase 5: Admin Knowledge CRUD
+# ══════════════════════════════════════════
+print("\n═══ Phase 5: 知识库 CRUD ═══")
 
 r = api("GET", "/api/admin/knowledge", headers=headers)
 check("Knowledge list", r.status_code == 200)
@@ -217,9 +239,9 @@ still_there = [k for k in after_delete if str(k.get("title", "")).startswith(f"E
 check("Delete verified", len(still_there) == 0, "gone" if not still_there else f"still present: {still_there}")
 
 # ══════════════════════════════════════════
-# Phase 5: Frontend Proxy — data flows through
+# Phase 6: Frontend Proxy — data flows through
 # ══════════════════════════════════════════
-print("\n═══ Phase 5: 前端代理数据验证 ═══")
+print("\n═══ Phase 6: 前端代理数据验证 ═══")
 
 proxy_tests = [
     ("/api/prices/latest", lambda d: bool(d.get("date")) and len(d.get("entries",{})) > 0),

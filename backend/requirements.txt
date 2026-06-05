@@ -16,3 +16,6 @@ python-dotenv>=1.0.0
 
 # RSS 解析
 feedparser>=6.0.0
+
+# 后台定时采集
+apscheduler>=3.10.4

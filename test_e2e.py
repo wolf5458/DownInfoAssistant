@@ -114,8 +114,25 @@ print("\n═══ Phase 5: 系统设置 ═══")
 r = api("GET", "/api/admin/config", headers={"Authorization": f"Bearer {token}"})
 check("GET /api/admin/config", r.status_code == 200, f"groups={len(r.json().get('groups',{}))}")
 
-# ── Phase 6: Unauthorized Access ──
-print("\n═══ Phase 6: 未授权访问防护 ═══")
+# ── Phase 6: Background Tasks & Scheduler ──
+print("\n═══ Phase 6: 后台任务与调度配置 ═══")
+
+r = api("GET", "/api/admin/tasks?limit=3", headers={"Authorization": f"Bearer {token}"})
+check("GET /api/admin/tasks", r.status_code == 200 and isinstance(r.json().get("tasks"), list), f"count={len(r.json().get('tasks', [])) if r.status_code == 200 else '?'}")
+
+r = api("GET", "/api/admin/collect/schedule", headers={"Authorization": f"Bearer {token}"})
+schedule = r.json() if r.status_code == 200 else {}
+schedule_sources = {s.get("key") for s in schedule.get("sources", [])}
+check("GET /api/admin/collect/schedule", r.status_code == 200, f"sources={len(schedule_sources)}")
+check("Schedule includes high-value sources", {"golddown", "knowledge_wechat"}.issubset(schedule_sources), str(sorted(schedule_sources)))
+
+r = api("POST", "/api/admin/collect/schedule",
+        json={"enabled": True, "sources": {"cn_down": {"enabled": True, "cron": "bad cron", "description": "invalid"}}},
+        headers={"Authorization": f"Bearer {token}"})
+check("Invalid cron rejected", r.status_code == 400, r.text[:80])
+
+# ── Phase 7: Unauthorized Access ──
+print("\n═══ Phase 7: 未授权访问防护 ═══")
 
 r = api("GET", "/api/admin/sources?status=all")
 check("Admin sources without token", r.status_code == 401, "blocked")

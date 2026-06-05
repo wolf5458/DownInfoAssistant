@@ -5,13 +5,15 @@ import base64
 from fastapi import FastAPI, HTTPException, Query, Depends, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import Optional, List, Dict
+from typing import Any, Callable, Optional, List, Dict
 from datetime import datetime, timedelta
 import json
 import os
 import hashlib
 import hmac
 import secrets
+import threading
+import uuid
 from pathlib import Path
 import sys
 
@@ -160,6 +162,128 @@ class WechatUrlEnqueueRequest(BaseModel):
 class WechatExporterConfigRequest(BaseModel):
     authKey: str
     baseUrl: Optional[str] = None
+
+
+class AdminTaskRequest(BaseModel):
+    taskType: str
+    sources: Optional[str] = None
+    hours: int = 48
+    limit: int = 20
+
+
+_ADMIN_TASKS: Dict[str, Dict[str, Any]] = {}
+_ADMIN_TASK_LOCK = threading.Lock()
+_MAX_ADMIN_TASKS = 50
+
+
+def _now_iso() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _task_public(task: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": task["id"],
+        "taskType": task["taskType"],
+        "label": task["label"],
+        "status": task["status"],
+        "progress": task.get("progress", 0),
+        "message": task.get("message", ""),
+        "startedAt": task.get("startedAt"),
+        "finishedAt": task.get("finishedAt"),
+        "result": task.get("result"),
+        "error": task.get("error"),
+        "logs": task.get("logs", [])[-20:],
+    }
+
+
+def _trim_admin_tasks_locked() -> None:
+    if len(_ADMIN_TASKS) <= _MAX_ADMIN_TASKS:
+        return
+    finished = [
+        task for task in _ADMIN_TASKS.values()
+        if task.get("status") in {"success", "degraded", "failed"}
+    ]
+    finished.sort(key=lambda task: task.get("finishedAt") or task.get("startedAt") or "")
+    for task in finished[: max(0, len(_ADMIN_TASKS) - _MAX_ADMIN_TASKS)]:
+        _ADMIN_TASKS.pop(task["id"], None)
+
+
+def _task_update(task: Dict[str, Any], *, progress: Optional[int] = None, message: Optional[str] = None) -> None:
+    with _ADMIN_TASK_LOCK:
+        if progress is not None:
+            task["progress"] = max(0, min(100, int(progress)))
+        if message is not None:
+            task["message"] = message
+            task.setdefault("logs", []).append({"time": _now_iso(), "message": message})
+            task["logs"] = task["logs"][-60:]
+
+
+def _start_admin_task(
+    task_type: str,
+    label: str,
+    runner: Callable[[Dict[str, Any]], Dict[str, Any]],
+) -> Dict[str, Any]:
+    with _ADMIN_TASK_LOCK:
+        existing = next(
+            (
+                task for task in _ADMIN_TASKS.values()
+                if task.get("taskType") == task_type
+                and task.get("label") == label
+                and task.get("status") in {"queued", "running"}
+            ),
+            None,
+        )
+        if existing:
+            existing["message"] = "同类任务正在运行，已继续跟踪现有任务"
+            return _task_public(existing)
+
+    task_id = uuid.uuid4().hex[:12]
+    task: Dict[str, Any] = {
+        "id": task_id,
+        "taskType": task_type,
+        "label": label,
+        "status": "queued",
+        "progress": 0,
+        "message": "已加入后台任务队列",
+        "startedAt": _now_iso(),
+        "finishedAt": None,
+        "result": None,
+        "error": None,
+        "logs": [{"time": _now_iso(), "message": "已加入后台任务队列"}],
+    }
+    with _ADMIN_TASK_LOCK:
+        _ADMIN_TASKS[task_id] = task
+        _trim_admin_tasks_locked()
+
+    def _run() -> None:
+        try:
+            _task_update(task, progress=5, message="后台任务已启动")
+            with _ADMIN_TASK_LOCK:
+                task["status"] = "running"
+            result = runner(task)
+            status = result.get("status", "success") if isinstance(result, dict) else "success"
+            with _ADMIN_TASK_LOCK:
+                task["status"] = "failed" if status == "failed" else "degraded" if status == "degraded" else "success"
+                task["progress"] = 100
+                task["result"] = result
+                task["error"] = result.get("error") if isinstance(result, dict) and status == "failed" else None
+                task["message"] = (
+                    (result.get("message") or result.get("error") or "任务完成")
+                    if isinstance(result, dict) else "任务完成"
+                )
+                task["finishedAt"] = _now_iso()
+                task.setdefault("logs", []).append({"time": _now_iso(), "message": task["message"]})
+        except Exception as exc:
+            with _ADMIN_TASK_LOCK:
+                task["status"] = "failed"
+                task["progress"] = 100
+                task["error"] = str(exc)
+                task["message"] = f"任务失败：{exc}"
+                task["finishedAt"] = _now_iso()
+                task.setdefault("logs", []).append({"time": _now_iso(), "message": task["message"]})
+
+    threading.Thread(target=_run, name=f"admin-task-{task_id}", daemon=True).start()
+    return _task_public(task)
 
 
 def _upsert_env_local(values: Dict[str, str]) -> None:
@@ -1875,66 +1999,163 @@ async def admin_delete_source(source_id: int, authorization: Optional[str] = Hea
     return await delete_source(source_id)
 
 
+def _run_collect_sources(sources: Optional[str] = None, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Run the existing collection flow for one source or the full set."""
+    PRICE_SOURCES = {"prices", "cn_down", "cfd", "downmall"}
+    src = sources or ""
+    results = []
+
+    import subprocess
+
+    if not sources or src in PRICE_SOURCES or src == "all":
+        _task_update(task, progress=20, message="正在采集价格数据") if task else None
+        cmd = [sys.executable, str(_BACKEND_DIR / "unified_fetcher.py"), "fetch"]
+        if src in {"cn_down", "cfd", "downmall"}:
+            cmd.extend(["--sources", src])
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(_PROJECT_ROOT))
+        tag = src if src in {"cn_down", "cfd", "downmall"} else "价格数据"
+        if result.returncode == 0:
+            results.append(f"{tag} 采集成功")
+        else:
+            results.append(f"{tag} 采集失败: {result.stderr[:160]}")
+
+    if not sources or src in {"news", "all"}:
+        _task_update(task, progress=50, message="正在采集行业新闻和专业信息") if task else None
+        from information_collector import collect_fresh_information
+        from ai_service import is_configured
+        news_count = len(collect_fresh_information(use_ai=is_configured(), limit=80))
+        results.append(f"48小时行业信息采集成功，新增 {news_count} 条")
+
+    if src in {"wechat", "all"}:
+        _task_update(task, progress=72, message="正在发现并处理微信公众号文章") if task else None
+        from newscrawler_adapter import enqueue_wechat_source_discovery_tasks, process_wechat_queue
+        task_result = enqueue_wechat_source_discovery_tasks(limit=30)
+        result = process_wechat_queue(limit=10, include_discovery_tasks=True)
+        results.append(
+            f"微信发现任务新增 {task_result.get('inserted', 0)} 条、重新激活 {task_result.get('reactivated', 0)} 条；"
+            f"队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条"
+        )
+
+    if not sources or src in {"news", "wechat", "all"}:
+        _task_update(task, progress=88, message="正在同步信源质量指标") if task else None
+        from source_discovery import sync_source_metrics_from_news
+        sync_source_metrics_from_news()
+
+    return {"status": "success", "message": " | ".join(results) if results else "未执行任何采集"}
+
+
+def _run_wechat_one_click(limit: int = 20, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    _task_update(task, progress=25, message="正在从公众号源生成发现任务") if task else None
+    from newscrawler_adapter import enqueue_wechat_source_discovery_tasks, process_wechat_queue
+    task_result = enqueue_wechat_source_discovery_tasks(limit=max(limit, 20))
+    _task_update(task, progress=58, message="正在处理微信文章队列并入库") if task else None
+    result = process_wechat_queue(limit=limit, include_discovery_tasks=True)
+    _task_update(task, progress=86, message="正在回写公众号源质量指标") if task else None
+    from source_discovery import sync_source_metrics_from_news
+    sync_source_metrics_from_news()
+    message = (
+        f"生成发现任务：新增 {task_result.get('inserted', 0)}，重新激活 {task_result.get('reactivated', 0)}；"
+        f"处理队列：{result.get('processed', 0)} 条，成功 {result.get('success', 0)}，失败 {result.get('failed', 0)}"
+    )
+    return {"status": "success", "message": message, "taskResult": task_result, "wechatResult": result}
+
+
 @app.post("/api/admin/collect")
 async def admin_collect_data(
     sources: Optional[str] = Query(default=None),
     authorization: Optional[str] = Header(None)
 ):
-    """管理员手动触发数据采集
-
-    sources 参数：
-    - prices / cn_down / cfd / downmall：采集价格数据（细分源走 unified_fetcher --source）
-    - news：采集新闻数据
-    - wechat：处理微信 URL 队列
-    - all 或留空：采集全部
-    """
+    """管理员手动触发数据采集（兼容旧同步入口）。"""
     verify_admin_token(authorization)
-
-    PRICE_SOURCES = {"prices", "cn_down", "cfd", "downmall"}
-    src = sources or ""
-
-    results = []
-
     try:
-        import subprocess
-
-        # 1. 价格数据采集
-        if not sources or src in PRICE_SOURCES or src == "all":
-            cmd = ["python3", str(_BACKEND_DIR / "unified_fetcher.py"), "fetch"]
-            if src in {"cn_down", "cfd", "downmall"}:
-                cmd.extend(["--sources", src])
-            result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(_PROJECT_ROOT))
-            tag = src if src in {"cn_down", "cfd", "downmall"} else "价格数据"
-            if result.returncode == 0:
-                results.append(f"{tag} 采集成功")
-            else:
-                results.append(f"{tag} 采集失败: {result.stderr[:100]}")
-
-        # 2. 新闻数据采集
-        if not sources or src in {"news", "all"}:
-            from information_collector import collect_fresh_information
-            from ai_service import is_configured
-            news_count = len(collect_fresh_information(use_ai=is_configured(), limit=80))
-            results.append(f"48小时行业信息采集成功，新增 {news_count} 条")
-
-        # 3. 微信 URL 队列处理
-        if src in {"wechat", "all"}:
-            from newscrawler_adapter import enqueue_wechat_source_discovery_tasks, process_wechat_queue
-            task_result = enqueue_wechat_source_discovery_tasks(limit=30)
-            result = process_wechat_queue(limit=10, include_discovery_tasks=True)
-            results.append(
-                f"微信发现任务新增 {task_result.get('inserted', 0)} 条、重新激活 {task_result.get('reactivated', 0)} 条；"
-                f"队列处理 {result['processed']} 条，成功 {result['success']} 条，失败 {result['failed']} 条"
-            )
-
-        if not sources or src in {"news", "wechat", "all"}:
-            from source_discovery import sync_source_metrics_from_news
-            sync_source_metrics_from_news()
-
-        return {"status": "success", "message": " | ".join(results) if results else "未执行任何采集"}
+        return _run_collect_sources(sources)
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"采集失败: {e}")
+
+
+@app.post("/api/admin/tasks")
+async def admin_start_task(
+    payload: AdminTaskRequest,
+    authorization: Optional[str] = Header(None),
+):
+    """启动后台采集任务，页面通过任务状态 API 观察进度。"""
+    verify_admin_token(authorization)
+    task_type = (payload.taskType or "").strip()
+    if task_type == "pipeline":
+        hours = max(1, min(168, payload.hours or 48))
+
+        def _runner(task: Dict[str, Any]) -> Dict[str, Any]:
+            _task_update(task, progress=15, message=f"正在运行 {hours} 小时实时信息聚合流水线")
+            from realtime_pipeline import run_realtime_pipeline
+            result = run_realtime_pipeline(hours=hours)
+            inserted = result.get("inserted", 0)
+            health = result.get("health") or {}
+            result["message"] = (
+                f"流水线完成：新增 {inserted} 条；"
+                f"{'健康状态正常' if health.get('ok') else '健康检查有警告'}"
+            )
+            return result
+
+        return _start_admin_task("pipeline", f"全流程采集 ({hours}h)", _runner)
+
+    if task_type == "collect":
+        sources = payload.sources or "all"
+        return _start_admin_task(
+            "collect",
+            f"分源采集：{sources}",
+            lambda task: _run_collect_sources(sources, task=task),
+        )
+
+    if task_type == "wechat":
+        limit = max(1, min(50, payload.limit or 20))
+        return _start_admin_task(
+            "wechat",
+            f"微信公众号一键采集 ({limit} 条)",
+            lambda task: _run_wechat_one_click(limit=limit, task=task),
+        )
+
+    if task_type == "source":
+        source = (payload.sources or "").strip()
+        if not source:
+            raise HTTPException(status_code=400, detail="source 任务需要 sources 参数")
+
+        def _runner(task: Dict[str, Any]) -> Dict[str, Any]:
+            _task_update(task, progress=20, message=f"正在立即执行调度源：{source}")
+            from scheduler import run_collection_job
+            result = run_collection_job(source)
+            result.setdefault("message", f"{source} 采集任务已执行")
+            return result
+
+        return _start_admin_task("source", f"立即采集：{source}", _runner)
+
+    raise HTTPException(status_code=400, detail=f"未知任务类型: {task_type}")
+
+
+@app.get("/api/admin/tasks")
+async def admin_list_tasks(
+    limit: int = Query(default=10, ge=1, le=50),
+    authorization: Optional[str] = Header(None),
+):
+    """查看最近后台任务。"""
+    verify_admin_token(authorization)
+    with _ADMIN_TASK_LOCK:
+        tasks = sorted(_ADMIN_TASKS.values(), key=lambda item: item.get("startedAt", ""), reverse=True)
+        return {"tasks": [_task_public(task) for task in tasks[:limit]]}
+
+
+@app.get("/api/admin/tasks/{task_id}")
+async def admin_get_task(
+    task_id: str,
+    authorization: Optional[str] = Header(None),
+):
+    """查看单个后台任务状态。"""
+    verify_admin_token(authorization)
+    with _ADMIN_TASK_LOCK:
+        task = _ADMIN_TASKS.get(task_id)
+        if not task:
+            raise HTTPException(status_code=404, detail="任务不存在")
+        return _task_public(task)
 
 
 @app.post("/api/admin/realtime/run")
@@ -2308,6 +2529,9 @@ SOURCE_LABELS = {
     "cn_down": "羽绒金网",
     "cfd": "中国羽绒信息网",
     "downmall": "唐贸羽绒城",
+    "golddown": "金绒 Golddown 资讯",
+    "knowledge_golddown": "金绒 Golddown 知识",
+    "knowledge_wechat": "微信公众号知识",
 }
 
 @app.get("/api/admin/collect/schedule")
@@ -2319,9 +2543,13 @@ async def admin_get_schedule(authorization: Optional[str] = Header(None)):
         status = get_scheduler_status()
         cfg = status.get("config", {})
         sources_cfg = cfg.get("sources", {})
+        last_run_by_source = cfg.get("last_run_by_source", {})
+        job_by_source = {job.get("source"): job for job in status.get("jobs", [])}
+        source_keys = list(sources_cfg.keys())
         return {
             "enabled": cfg.get("enabled", True),
             "last_run": cfg.get("last_run"),
+            "last_run_by_source": last_run_by_source,
             "jobs_running": status.get("running", False),
             "jobs": status.get("jobs", []),
             "sources": [
@@ -2331,8 +2559,10 @@ async def admin_get_schedule(authorization: Optional[str] = Header(None)):
                     "enabled": sources_cfg.get(src, {}).get("enabled", True),
                     "cron": sources_cfg.get(src, {}).get("cron", ""),
                     "description": sources_cfg.get(src, {}).get("description", ""),
+                    "lastRun": last_run_by_source.get(src),
+                    "nextRun": (job_by_source.get(src) or {}).get("next_run"),
                 }
-                for src in ["cn_down", "cfd", "downmall"]
+                for src in source_keys
             ],
         }
     except Exception as e:
@@ -2375,25 +2605,27 @@ def _is_valid_cron(cron: str) -> bool:
     parts = cron.strip().split()
     if len(parts) != 5:
         return False
-    allowed = set('0123456789*,-/')
-    return all(set(p) <= allowed for p in parts)
+    try:
+        from apscheduler.triggers.cron import CronTrigger
+        CronTrigger.from_crontab(cron)
+        return True
+    except ImportError:
+        allowed = set('0123456789*,-/')
+        return all(set(p) <= allowed for p in parts)
+    except Exception:
+        return False
 
 
 @app.post("/api/admin/collect/run")
-async def admin_run_collection(authorization: Optional[str] = Header(None)):
+async def admin_run_collection(
+    sources: Optional[str] = Query(default=None),
+    authorization: Optional[str] = Header(None),
+):
     """管理员手动触发数据采集（立即执行）"""
     verify_admin_token(authorization)
-    import subprocess
-    from pathlib import Path
-    backend_dir = Path(__file__).parent.parent
-    cmd = ["python3", str(backend_dir / "unified_fetcher.py"), "fetch"]
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(backend_dir))
-        return {
-            "status": "success" if result.returncode == 0 else "failed",
-            "output": result.stdout[-2000:] if result.stdout else "",
-            "error": result.stderr[-500:] if result.stderr else "",
-        }
+        from scheduler import run_collection_job
+        return run_collection_job(sources or "")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"手动采集失败: {e}")
 
