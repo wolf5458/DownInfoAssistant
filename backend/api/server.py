@@ -1701,14 +1701,16 @@ async def health_check():
 
 @app.get("/api/sources")
 async def list_sources(
-    status: Optional[str] = Query(default=None, description="状态: active, pending, all")
+    status: Optional[str] = Query(default=None, description="状态: active, pending, all"),
+    refresh_metrics: bool = Query(default=False, description="是否先刷新信源指标")
 ):
     """获取信息源列表"""
     try:
         from source_discovery import get_active_sources, get_all_sources, get_pending_sources, init_source_table, sync_source_metrics_from_news
 
         init_source_table()
-        sync_source_metrics_from_news()
+        if refresh_metrics:
+            sync_source_metrics_from_news()
 
         if status == "pending":
             sources = get_pending_sources()
@@ -1793,6 +1795,45 @@ async def seed_curated_sources():
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"写入精选源失败: {e}")
+
+
+def _run_source_maintenance(max_per_seed: int = 2, task: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """补齐基础源、发现候选源、刷新质量指标，并暂停低质量源。"""
+    from source_discovery import (
+        get_pending_sources,
+        maintain_source_health,
+        run_discovery,
+        seed_curated_sources as seed_sources,
+        sync_source_metrics_from_news,
+    )
+
+    _task_update(task, progress=15, message="正在补齐精选网站源和重点公众号源") if task else None
+    added = seed_sources()
+
+    pending_before = len(get_pending_sources())
+    _task_update(task, progress=40, message="正在从高质量种子源发现候选信源") if task else None
+    run_discovery(max_per_seed=max(1, min(5, max_per_seed)))
+    pending_after = len(get_pending_sources())
+
+    _task_update(task, progress=72, message="正在根据已入库内容刷新信源质量指标") if task else None
+    metrics_updated = sync_source_metrics_from_news()
+
+    _task_update(task, progress=88, message="正在暂停长期无效或低质量信源") if task else None
+    maintenance = maintain_source_health()
+
+    discovered = max(0, pending_after - pending_before)
+    message = (
+        f"信源维护完成：补齐精选源 {added} 个，新增候选源 {discovered} 个，"
+        f"刷新指标 {metrics_updated} 个，暂停低质量源 {maintenance.get('paused', 0)} 个。"
+    )
+    return {
+        "status": "success",
+        "message": message,
+        "added": added,
+        "discovered": discovered,
+        "metricsUpdated": metrics_updated,
+        "maintenance": maintenance,
+    }
 
 
 @app.post("/api/sources/{source_id}/approve")
@@ -2128,6 +2169,14 @@ async def admin_start_task(
             return result
 
         return _start_admin_task("source", f"立即采集：{source}", _runner)
+
+    if task_type == "source_maintenance":
+        limit = max(1, min(5, payload.limit or 2))
+        return _start_admin_task(
+            "source_maintenance",
+            "信源自动维护",
+            lambda task: _run_source_maintenance(max_per_seed=limit, task=task),
+        )
 
     raise HTTPException(status_code=400, detail=f"未知任务类型: {task_type}")
 

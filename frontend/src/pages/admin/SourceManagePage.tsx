@@ -32,24 +32,52 @@ interface Source {
   created_at: string;
 }
 
+interface AdminTask {
+  id: string;
+  taskType: string;
+  label: string;
+  status: 'queued' | 'running' | 'success' | 'degraded' | 'failed';
+  progress: number;
+  message: string;
+  startedAt: string;
+  finishedAt?: string | null;
+  error?: string | null;
+}
+
 export function SourceManagePage() {
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(true);
   const [discoverStatus, setDiscoverStatus] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [busySourceIds, setBusySourceIds] = useState<Set<number>>(new Set());
-  const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const [filter, setFilter] = useState<'attention' | 'all' | 'active' | 'pending'>('attention');
   const [typeFilter, setTypeFilter] = useState<'all' | 'web' | 'wechat'>('all');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [maintenanceTask, setMaintenanceTask] = useState<AdminTask | null>(null);
 
   useEffect(() => {
     loadSources();
   }, [filter]);
 
-  const loadSources = async () => {
-    setLoading(true);
+  useEffect(() => {
+    loadAdminTasks();
+  }, []);
+
+  useEffect(() => {
+    if (!maintenanceTask || !['queued', 'running'].includes(maintenanceTask.status)) return;
+    const timer = window.setInterval(() => {
+      loadAdminTasks();
+      loadSources(false);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [maintenanceTask]);
+
+  const loadSources = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     try {
-      const res = await fetch(`/api/admin/sources?status=${filter}`, {
+      const apiStatus = filter === 'attention' ? 'all' : filter;
+      const res = await fetch(`/api/admin/sources?status=${apiStatus}`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
         },
@@ -65,7 +93,7 @@ export function SourceManagePage() {
     } catch (e) {
       console.error('加载信息源失败:', e);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
@@ -78,7 +106,7 @@ export function SourceManagePage() {
   };
 
   const runDiscovery = async () => {
-    setDiscoverStatus('正在启动信息源发现...');
+    setDiscoverStatus('高级操作：正在启动候选源发现。完成后新源会出现在“需要处理”。');
     try {
       const res = await fetch('/api/admin/sources/discover?max_per_seed=5', {
         method: 'POST',
@@ -101,7 +129,7 @@ export function SourceManagePage() {
   };
 
   const seedCuratedSources = async () => {
-    setDiscoverStatus('正在写入精选行业源和微信公众号源...');
+    setDiscoverStatus('高级操作：正在补齐内置精选源。已有源不会重复写入。');
     try {
       const res = await fetch('/api/admin/sources/seed-curated', {
         method: 'POST',
@@ -116,6 +144,42 @@ export function SourceManagePage() {
       setTimeout(() => setDiscoverStatus(null), 4000);
     } catch {
       setDiscoverStatus('写入精选源失败');
+    }
+  };
+
+  const loadAdminTasks = async () => {
+    try {
+      const res = await fetch('/api/admin/tasks?limit=10', {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` },
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      const task = (data.tasks || []).find((item: AdminTask) => item.taskType === 'source_maintenance');
+      if (task) setMaintenanceTask(task);
+    } catch {
+      // 任务状态只用于辅助展示，失败时不阻断主列表。
+    }
+  };
+
+  const runSourceMaintenance = async () => {
+    setDiscoverStatus(null);
+    setActionStatus(null);
+    try {
+      const res = await fetch('/api/admin/tasks', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('admin_token')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ taskType: 'source_maintenance', limit: 2 }),
+      });
+      if (handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '自动维护启动失败');
+      setMaintenanceTask(data);
+      setActionStatus(`自动维护已启动：${data.id}。系统会补齐基础源、发现候选源、刷新质量分并暂停低质量源。`);
+    } catch (e) {
+      setActionStatus(e instanceof Error ? e.message : '自动维护启动失败');
     }
   };
 
@@ -173,7 +237,7 @@ export function SourceManagePage() {
 
   const enqueueSourceTask = async (source: Source) => {
     setBusySourceIds((prev) => new Set(prev).add(source.id));
-    setActionStatus(`正在为「${source.name}」生成公众号发现任务...`);
+    setActionStatus(`正在把「${source.name}」标记为待接入公众号源...`);
     try {
       const res = await fetch(`/api/admin/wechat/source-tasks/${source.id}`, {
         method: 'POST',
@@ -184,15 +248,15 @@ export function SourceManagePage() {
       if (handleUnauthorized(res)) return;
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || '生成发现任务失败');
+        throw new Error(data.detail || '标记待接入失败');
       }
       const data = await res.json();
       setActionStatus(
-        `「${data.sourceName || source.name}」发现任务已就绪：新增 ${data.inserted || 0}，重新激活 ${data.reactivated || 0}，已存在 ${data.skipped || 0}。`
+        `「${data.sourceName || source.name}」已进入待接入列表：新增 ${data.inserted || 0}，重新激活 ${data.reactivated || 0}，已存在 ${data.skipped || 0}。下一步可到“接入微信文章”粘贴文章链接。`
       );
       loadSources();
     } catch (e) {
-      setActionStatus(e instanceof Error ? e.message : '生成发现任务失败');
+      setActionStatus(e instanceof Error ? e.message : '标记待接入失败');
     } finally {
       setBusySourceIds((prev) => {
         const next = new Set(prev);
@@ -305,9 +369,23 @@ export function SourceManagePage() {
     needs_url: '需补 URL',
   };
 
-  const visibleSources = typeFilter === 'all'
+  const sourceNeedsAttention = (source: Source) => {
+    const taskStatus = source.discovery_task?.status;
+    return source.status === 'pending'
+      || source.status === 'paused'
+      || taskStatus === 'failed'
+      || taskStatus === 'needs_url'
+      || (source.source_type === 'wechat' && source.status === 'active' && (source.content_count || 0) === 0 && !taskStatus)
+      || (source.failure_count || 0) >= 3;
+  };
+
+  const typedSources = typeFilter === 'all'
     ? sources
     : sources.filter((source) => source.source_type === typeFilter);
+
+  const visibleSources = filter === 'attention'
+    ? typedSources.filter(sourceNeedsAttention)
+    : typedSources;
 
   const sourceStats = sources.reduce(
     (acc, source) => {
@@ -316,52 +394,112 @@ export function SourceManagePage() {
       if (source.source_type === 'web') acc.web += 1;
       if (source.status === 'active') acc.active += 1;
       if (source.status === 'pending') acc.pending += 1;
+      if (source.status === 'paused') acc.paused += 1;
+      if (sourceNeedsAttention(source)) acc.attention += 1;
       return acc;
     },
-    { total: 0, web: 0, wechat: 0, active: 0, pending: 0 }
+    { total: 0, web: 0, wechat: 0, active: 0, pending: 0, paused: 0, attention: 0 }
   );
+
+  const taskIsRunning = maintenanceTask && ['queued', 'running'].includes(maintenanceTask.status);
+  const taskTone = maintenanceTask?.status === 'failed'
+    ? 'bg-down/10 border-down/20 text-down'
+    : maintenanceTask?.status === 'success'
+      ? 'bg-up/10 border-up/20 text-up'
+      : 'bg-primary/10 border-primary/20 text-primary';
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-text">信息源管理</h1>
-          <p className="text-sm text-text-muted mt-1">管理和发现羽绒行业信息源</p>
+          <p className="text-sm text-text-muted mt-1">系统自动维护为主，人工只处理异常源和新候选源</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
-            onClick={seedCuratedSources}
-            className="px-4 py-2 bg-surface border border-primary text-primary rounded-md text-sm font-medium hover:bg-primary/5 transition-fast"
+            onClick={runSourceMaintenance}
+            disabled={!!taskIsRunning}
+            className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50"
           >
-            写入精选源
+            {taskIsRunning ? '自动维护中...' : '运行自动维护'}
           </button>
-          <button
-            onClick={runDiscovery}
-            className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast"
+          <a
+            href="/admin/collect"
+            className="px-4 py-2 border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
           >
-            发现新信息源
-          </button>
+            查看采集任务
+          </a>
         </div>
       </div>
 
-      {/* 发现状态 */}
-      {discoverStatus && (
-        <div className="bg-primary/10 border border-primary/20 rounded-lg p-4 text-sm text-primary">
-          {discoverStatus}
+      <section className="bg-surface rounded-lg border border-border p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <h2 className="font-heading font-semibold text-text">自动维护做什么</h2>
+            <p className="text-sm text-text-secondary mt-1">
+              一次运行会补齐内置高质量源、从种子源发现候选源、刷新质量和内容数，并自动暂停长期无效或低质量源。
+              正常情况下你只需要看“需要处理”，不需要逐个管理全部源。
+            </p>
+          </div>
+          <button
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="px-3 py-2 border border-border text-text-secondary rounded-md text-sm hover:border-primary hover:text-primary transition-fast"
+          >
+            {showAdvanced ? '收起高级操作' : '高级操作'}
+          </button>
         </div>
-      )}
 
-      {actionStatus && (
+        {maintenanceTask && (
+          <div className={`mt-4 rounded-lg border p-4 text-sm ${taskTone}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="font-medium">{maintenanceTask.message || '自动维护任务已创建'}</span>
+              <span>{maintenanceTask.progress || 0}%</span>
+            </div>
+            <div className="mt-3 h-2 rounded-full bg-surface overflow-hidden">
+              <div
+                className={`h-full rounded-full ${maintenanceTask.status === 'failed' ? 'bg-down' : maintenanceTask.status === 'success' ? 'bg-up' : 'bg-primary'}`}
+                style={{ width: `${Math.max(4, maintenanceTask.progress || 0)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {showAdvanced && (
+          <div className="mt-4 rounded-lg border border-border bg-bg p-4">
+            <div className="text-sm font-medium text-text mb-2">高级操作只在排障或初始化时使用</div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={seedCuratedSources}
+                className="px-3 py-2 bg-surface border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
+              >
+                仅补齐精选源
+              </button>
+              <button
+                onClick={runDiscovery}
+                className="px-3 py-2 bg-surface border border-border text-text-secondary rounded-md text-sm font-medium hover:border-primary hover:text-primary transition-fast"
+              >
+                仅发现候选源
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {(discoverStatus || actionStatus) && (
         <div className={`rounded-lg p-4 text-sm ${
-          actionStatus.includes('失败')
+          (discoverStatus || actionStatus || '').includes('失败')
             ? 'bg-down/10 border border-down/20 text-down'
             : 'bg-up/10 border border-up/20 text-up'
         }`}>
-          {actionStatus}
+          {actionStatus || discoverStatus}
         </div>
       )}
 
-      <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <section className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">需要处理</div>
+          <div className="text-2xl font-bold text-accent mt-1">{sourceStats.attention}</div>
+        </div>
         <div className="bg-surface border border-border rounded-lg p-4">
           <div className="text-xs text-text-muted">全部信源</div>
           <div className="text-2xl font-bold text-text mt-1">{sourceStats.total}</div>
@@ -379,8 +517,12 @@ export function SourceManagePage() {
           <div className="text-2xl font-bold text-up mt-1">{sourceStats.active}</div>
         </div>
         <div className="bg-surface border border-border rounded-lg p-4">
-          <div className="text-xs text-text-muted">待接入/审核</div>
+          <div className="text-xs text-text-muted">待审核</div>
           <div className="text-2xl font-bold text-accent mt-1">{sourceStats.pending}</div>
+        </div>
+        <div className="bg-surface border border-border rounded-lg p-4">
+          <div className="text-xs text-text-muted">已暂停</div>
+          <div className="text-2xl font-bold text-text-muted mt-1">{sourceStats.paused}</div>
         </div>
       </section>
 
@@ -388,10 +530,10 @@ export function SourceManagePage() {
         <section className="bg-primary/5 rounded-lg border border-primary/20 p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="font-heading font-semibold text-text">微信公众号源需要发现任务或文章 URL 激活</h3>
+              <h3 className="font-heading font-semibold text-text">微信公众号源需要文章 URL 激活</h3>
               <p className="text-sm text-text-secondary mt-1">
                 当前公众号源已进入管理库，但微信平台不能像普通网站栏目一样直接遍历抓取。
-                可在本页为单个公众号生成发现任务，也可到“数据采集”页粘贴公众号文章链接；系统入库后会反向更新公众号质量分和内容数。
+                系统会自动维护源清单；当看到高质量公众号文章时，到“数据采集”页粘贴文章链接即可入库，质量分和内容数会自动回写。
               </p>
             </div>
             <a
@@ -406,7 +548,7 @@ export function SourceManagePage() {
 
       {/* 筛选器 */}
       <div className="flex flex-wrap gap-2">
-        {(['all', 'active', 'pending'] as const).map((f) => (
+        {(['attention', 'all', 'active', 'pending'] as const).map((f) => (
           <button
             key={f}
             onClick={() => setFilter(f)}
@@ -416,7 +558,7 @@ export function SourceManagePage() {
                 : 'bg-surface border border-border text-text-secondary hover:border-primary'
             }`}
           >
-            {f === 'all' ? '全部' : f === 'active' ? '已启用' : '待审核'}
+            {f === 'attention' ? '需要处理' : f === 'all' ? '全部' : f === 'active' ? '已启用' : '待审核'}
           </button>
         ))}
         <span className="w-px bg-border mx-1"></span>
@@ -437,10 +579,22 @@ export function SourceManagePage() {
 
       {/* 信息源列表 */}
       <div className="bg-surface rounded-lg border border-border">
+        <div className="px-4 py-3 border-b border-border">
+          <h2 className="font-heading font-semibold text-text">
+            {filter === 'attention' ? '需要处理的信源' : filter === 'active' ? '已启用信源' : filter === 'pending' ? '待审核信源' : '全部信源'}
+          </h2>
+          <p className="text-xs text-text-muted mt-1">
+            {filter === 'attention'
+              ? '这里只放需要人工判断或补材料的项目；没有项目时，说明当前信源体系可以自动运行。'
+              : '用于排查和复核，不建议日常逐条操作。'}
+          </p>
+        </div>
         {loading ? (
           <div className="p-8 text-center text-text-muted">加载中...</div>
         ) : visibleSources.length === 0 ? (
-          <div className="p-8 text-center text-text-muted">暂无信息源</div>
+          <div className="p-8 text-center text-text-muted">
+            {filter === 'attention' ? '当前没有需要人工处理的信源' : '暂无信息源'}
+          </div>
         ) : (
           <div>
             {/* 列表头：批量选择 */}
@@ -503,7 +657,7 @@ export function SourceManagePage() {
                     {source.source_type === 'wechat' && (
                       <div className="mt-3 rounded-md border border-border bg-bg px-3 py-2 text-xs text-text-secondary">
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
-                          <span>发现任务: {taskStatusLabels[source.discovery_task?.status || ''] || '未生成'}</span>
+                          <span>接入状态: {taskStatusLabels[source.discovery_task?.status || ''] || '未标记'}</span>
                           <span>成功轮次: {source.success_count || 0}</span>
                           <span>失败轮次: {source.failure_count || 0}</span>
                           {source.discovery_task?.updated_at && <span>任务更新: {source.discovery_task.updated_at.slice(0, 16)}</span>}
@@ -527,7 +681,7 @@ export function SourceManagePage() {
                         disabled={busySourceIds.has(source.id)}
                         className="px-3 py-1.5 border border-primary text-primary rounded text-xs font-medium hover:bg-primary/5 transition-fast"
                       >
-                        {busySourceIds.has(source.id) ? '处理中...' : '生成发现任务'}
+                        {busySourceIds.has(source.id) ? '处理中...' : '标记待接入'}
                       </button>
                     )}
                     {source.source_type === 'wechat' && (
@@ -535,7 +689,7 @@ export function SourceManagePage() {
                         href="/admin/collect"
                         className="px-3 py-1.5 bg-primary text-white rounded text-xs font-medium hover:bg-primary-dark transition-fast"
                       >
-                        处理队列
+                        接入微信文章
                       </a>
                     )}
                     {source.status === 'pending' && (
@@ -545,14 +699,14 @@ export function SourceManagePage() {
                           disabled={busySourceIds.has(source.id)}
                           className="px-3 py-1.5 bg-up text-white rounded text-xs font-medium hover:bg-up/90 transition-fast"
                         >
-                          {busySourceIds.has(source.id) ? '处理中...' : '批准'}
+                          {busySourceIds.has(source.id) ? '处理中...' : '启用此源'}
                         </button>
                         <button
                           onClick={() => rejectSource(source.id)}
                           disabled={busySourceIds.has(source.id)}
                           className="px-3 py-1.5 bg-down text-white rounded text-xs font-medium hover:bg-down/90 transition-fast"
                         >
-                          {busySourceIds.has(source.id) ? '处理中...' : '拒绝'}
+                          {busySourceIds.has(source.id) ? '处理中...' : '不接入'}
                         </button>
                       </>
                     )}
