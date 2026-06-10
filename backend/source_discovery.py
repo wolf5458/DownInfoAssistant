@@ -74,6 +74,7 @@ WECHAT_SEED_SOURCES = [
     {"name": "羽绒金旺", "url": "wechat://羽绒金旺", "category": "微信公众号-行情", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "用户重点关注的高质量公众号源；需通过公开搜索、文章 URL 或合规第三方接口持续追踪。"},
     {"name": "为华检测", "url": "wechat://为华检测", "category": "微信公众号-检测标准", "source_type": "wechat", "authority": 80, "collect_method": "manual_url", "notes": "检测、标准、国标解读类内容来源。"},
     {"name": "服装供应链管理", "url": "wechat://服装供应链管理", "category": "微信公众号-供应链", "source_type": "wechat", "authority": 74, "collect_method": "manual_url", "notes": "下游服装供应链视角，作为行业需求端补充。"},
+    {"name": "羽绒关务一点通", "url": "wechat://羽绒关务一点通", "category": "微信公众号-外贸海关", "source_type": "wechat", "authority": 86, "collect_method": "manual_url", "notes": "羽绒行业进出口关务专业公众号，重点跟踪羽绒外贸政策、关税动态、进出口数据。"},
 ]
 
 # 行业关键词（用于识别相关性）
@@ -721,6 +722,26 @@ def seed_curated_sources() -> int:
         if add_source(source):
             added += 1
     return added
+
+
+def add_source_manual(name: str, url: str, source_type: str = "web", category: str = "行业动态", notes: str = None) -> Dict:
+    """手动添加新信息源（供管理后台调用）"""
+    source = {
+        "name": name,
+        "url": url,
+        "source_type": source_type,
+        "category": category,
+        "collect_method": "rss" if source_type == "rss" else "html",
+        "status": "pending" if source_type == "wechat" else "active",
+        "quality_score": 60,
+        "relevance_score": 60,
+        "notes": notes,
+        "tags": [source_type, "manual"],
+    }
+    success = add_source(source)
+    if success:
+        return {"name": name, "url": url, "source_type": source_type, "message": "信息源已添加"}
+    raise Exception("信息源添加失败（可能已存在）")
 
 
 # ═══════════════════════════════════════════════════════════════

@@ -42,7 +42,6 @@ export function NewsPage() {
       try {
         const freshResult = await newsApi.getList({
           limit: 100,
-          maxAgeHours: 48,
           minQuality: 55,
           minRelevance: 45,
         });
@@ -98,7 +97,7 @@ export function NewsPage() {
       {status && (
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-surface border border-border rounded-lg p-4">
-            <div className="text-xs text-text-muted">48小时精选</div>
+            <div className="text-xs text-text-muted">近期精选</div>
             <div className="text-2xl font-bold text-text mt-1">{status.fresh48hTotal ?? 0}</div>
           </div>
           <div className="bg-surface border border-border rounded-lg p-4">

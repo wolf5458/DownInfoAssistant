@@ -177,6 +177,38 @@ def init_db():
         """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_runs_started ON pipeline_runs(started_at)")
 
+        # ═════════════════════════════════════════════════════════
+        # 人工反馈记录表
+        # ═════════════════════════════════════════════════════════
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS human_feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                feedback_type TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id INTEGER NOT NULL,
+                reason TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                processed_at TEXT,
+                status TEXT DEFAULT 'pending'
+            )
+        """)
+
+        # ═════════════════════════════════════════════════════════
+        # 算法更新日志表
+        # ═════════════════════════════════════════════════════════
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS algorithm_update_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                update_type TEXT NOT NULL,
+                target TEXT,
+                before_value TEXT,
+                after_value TEXT,
+                reason TEXT,
+                feedback_count INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+            )
+        """)
+
         conn.commit()
         print(f"✓ 数据库初始化完成: {get_db_path()}")
 

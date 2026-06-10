@@ -1266,6 +1266,8 @@ async def get_news(
             })
         return {"total": len(items), "items": items, "source": "downinfo_collector"}
 
+    if not maxAgeHours and not days:
+        maxAgeHours = int(os.environ.get('NEWS_FRESH_HOURS', '48'))
     if days and not maxAgeHours:
         maxAgeHours = days * 24
 
@@ -1293,7 +1295,8 @@ async def get_information_status():
         cursor.execute("SELECT COUNT(*) AS total FROM news")
         total_news = cursor.fetchone()["total"]
         from information_collector import age_days_for_hours
-        fresh_cutoff = (datetime.now() - timedelta(days=age_days_for_hours(48))).strftime("%Y-%m-%d")
+        fresh_hours = int(os.environ.get('NEWS_FRESH_HOURS', '48'))
+        fresh_cutoff = (datetime.now() - timedelta(days=age_days_for_hours(fresh_hours))).strftime("%Y-%m-%d")
         cursor.execute("""
             SELECT COUNT(*) AS total
             FROM news
@@ -2241,9 +2244,137 @@ async def admin_maintain_sources(authorization: Optional[str] = Header(None)):
     verify_admin_token(authorization)
     try:
         from source_discovery import maintain_source_health
-        return {"status": "success", "result": maintain_source_health()}
+        result = maintain_source_health()
+        return {
+            "status": "success",
+            "message": f"自动维护完成：暂停 {result.get('paused', 0)} 个低质量源，跳过 {result.get('skipped', 0)} 个",
+            "result": result,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"信源维护失败: {e}")
+
+
+@app.post("/api/admin/sources/smart-maintain")
+async def admin_smart_maintain(authorization: Optional[str] = Header(None)):
+    """一键智能维护：补齐精选源 → 发现候选源 → 高分自动启用 → 淘汰低质量源。"""
+    verify_admin_token(authorization)
+    try:
+        from source_discovery import (
+            init_source_table, seed_curated_sources,
+            maintain_source_health,
+        )
+
+        init_source_table()
+        result = {
+            "seeded": 0, "discovered": 0, "auto_activated": 0,
+            "pending": 0, "maintained": {},
+            "activated_names": [], "pending_names": [],
+        }
+
+        # 1. 补齐精选源
+        result["seeded"] = seed_curated_sources()
+
+        # 2. 发现候选源（同步执行）
+        total_discovered = 0
+        for seed_url in [
+            "http://www.yrjw.com",
+            "https://www.cfd.com.cn/",
+            "https://www.cnga.org.cn/",
+        ]:
+            from source_discovery import discover_new_sources
+            discovered = discover_new_sources(seed_url, max_sources=5)
+            total_discovered += len(discovered)
+        result["discovered"] = total_discovered
+
+        # 3. 高分候选源自动启用 + 获取名称
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            # 先获取要启用的源名称
+            cursor.execute(
+                "SELECT name FROM news_sources WHERE status = 'pending' AND quality_score >= 55"
+            )
+            names_before = [row["name"] for row in cursor.fetchall()]
+
+            cursor.execute("""
+                UPDATE news_sources
+                SET status = 'active'
+                WHERE status = 'pending' AND quality_score >= 55
+            """)
+            result["auto_activated"] = cursor.rowcount
+            result["activated_names"] = names_before
+            conn.commit()
+
+        # 4. 统计剩余待处理 + 获取名称
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) as cnt FROM news_sources WHERE status = 'pending'")
+            row = cursor.fetchone()
+            result["pending"] = row["cnt"] if row else 0
+
+            cursor.execute(
+                "SELECT name FROM news_sources WHERE status = 'pending' ORDER BY created_at DESC LIMIT 20"
+            )
+            result["pending_names"] = [r["name"] for r in cursor.fetchall()]
+
+        # 5. 自动维护
+        mh = maintain_source_health()
+        result["maintained"] = {
+            "paused": mh.get("paused", 0),
+            "reactivated": mh.get("reactivated", 0),
+            "kept": mh.get("kept", 0),
+        }
+
+        # 6. 生成消息
+        parts = []
+        if result["seeded"] > 0:
+            parts.append(f"补齐 {result['seeded']} 个精选源")
+        if result["discovered"] > 0:
+            parts.append(f"发现 {result['discovered']} 个新候选源")
+        if result["auto_activated"] > 0:
+            names_str = "、".join(result["activated_names"][:5])
+            suffix = "等" if len(result["activated_names"]) > 5 else ""
+            parts.append(f"自动启用 {result['auto_activated']} 个：{names_str}{suffix}")
+        if result["maintained"]["paused"] > 0:
+            parts.append(f"淘汰 {result['maintained']['paused']} 个低质量源")
+        if result["maintained"]["reactivated"] > 0:
+            parts.append(f"恢复 {result['maintained']['reactivated']} 个源")
+
+        msg = "；".join(parts) if parts else "当前信源体系健康，无需调整"
+
+        return {
+            "status": "success",
+            "message": msg,
+            "result": result,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"智能维护失败: {e}")
+
+
+class AddSourceRequest(BaseModel):
+    name: str
+    url: str
+    source_type: str = "web"  # web / wechat / rss
+    category: str = "行业动态"
+    notes: Optional[str] = None
+
+
+@app.post("/api/admin/sources/add")
+async def admin_add_source(payload: AddSourceRequest, authorization: Optional[str] = Header(None)):
+    """手动添加新信息源（网站/RSS/公众号）"""
+    verify_admin_token(authorization)
+    init_db()
+    try:
+        from source_discovery import add_source_manual
+        result = add_source_manual(
+            name=payload.name,
+            url=payload.url,
+            source_type=payload.source_type,
+            category=payload.category,
+            notes=payload.notes,
+        )
+        return {"status": "success", **result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"添加信息源失败: {e}")
 
 
 @app.post("/api/admin/wechat/urls")
@@ -2686,6 +2817,243 @@ try:
     print("[调度器] 采集调度器已初始化")
 except Exception as e:
     print(f"[调度器] 初始化跳过: {e}")
+
+
+# ============== 人工反馈 API ==============
+
+class FeedbackRequest(BaseModel):
+    feedbackType: str
+    targetType: str
+    targetId: int
+    reason: Optional[str] = None
+
+
+@app.post("/api/admin/feedback")
+async def admin_submit_feedback(
+    payload: FeedbackRequest,
+    authorization: Optional[str] = Header(None),
+):
+    """提交人工反馈"""
+    verify_admin_token(authorization)
+    try:
+        from feedback_service import save_feedback
+        fid = save_feedback(
+            feedback_type=payload.feedbackType,
+            target_type=payload.targetType,
+            target_id=payload.targetId,
+            reason=payload.reason,
+        )
+        return {"id": fid, "message": "反馈已提交"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"提交反馈失败: {e}")
+
+
+@app.get("/api/admin/feedback")
+async def admin_get_feedback(
+    feedback_type: Optional[str] = Query(default=None, description="反馈类型: positive/negative"),
+    status: Optional[str] = Query(default=None, description="状态: pending/processed"),
+    limit: int = Query(default=50, ge=1, le=200),
+    authorization: Optional[str] = Header(None),
+):
+    """查询反馈记录"""
+    verify_admin_token(authorization)
+    try:
+        from feedback_service import get_feedback_by_type
+        items = get_feedback_by_type(
+            feedback_type=feedback_type,
+            status=status,
+            limit=limit,
+        )
+        return {"total": len(items), "items": items}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"查询反馈失败: {e}")
+
+
+@app.post("/api/admin/feedback/process")
+async def admin_process_feedback(authorization: Optional[str] = Header(None)):
+    """触发反馈汇总处理：聚合 pending 反馈，更新信息源质量分，写入算法日志"""
+    verify_admin_token(authorization)
+    try:
+        from algorithm_updater import process_pending_feedback
+        result = process_pending_feedback()
+        return {"status": "success", **result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"处理反馈失败: {e}")
+
+
+# ============== 算法更新日志 API ==============
+
+@app.get("/api/admin/algorithm-log")
+async def admin_get_algorithm_log(
+    limit: int = Query(default=20, ge=1, le=100),
+    authorization: Optional[str] = Header(None),
+):
+    """查询算法更新日志"""
+    verify_admin_token(authorization)
+    try:
+        from algorithm_updater import get_algorithm_logs
+        logs = get_algorithm_logs(limit=limit)
+        return {"total": len(logs), "logs": logs}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"查询算法日志失败: {e}")
+
+
+# ============== 仪表盘状态聚合 API ==============
+
+@app.get("/api/admin/dashboard/status")
+async def admin_dashboard_status(authorization: Optional[str] = Header(None)):
+    """聚合仪表盘状态数据：价格采集、信息采集、知识采集状态"""
+    verify_admin_token(authorization)
+    try:
+        from datetime import timedelta
+
+        with get_connection() as conn:
+            cursor = conn.cursor()
+
+            # 价格采集状态
+            cursor.execute("SELECT COUNT(*) as count FROM prices")
+            price_count = cursor.fetchone()["count"]
+
+            latest_date = None
+            cursor.execute("SELECT MAX(date) as max_date FROM prices")
+            row = cursor.fetchone()
+            if row and row["max_date"]:
+                latest_date = row["max_date"]
+
+            # 各源最新日期
+            from database import get_source_latest_dates
+            source_dates = get_source_latest_dates()
+
+            price_sources = []
+            source_labels = {
+                "cn_down": "羽绒金网",
+                "cfd": "中国羽绒信息网",
+                "downmall": "唐贸羽绒城",
+            }
+            for key in ["cn_down", "cfd", "downmall"]:
+                src_date = source_dates.get(key, "")
+                price_sources.append({
+                    "key": key,
+                    "label": source_labels.get(key, key),
+                    "latestDate": src_date,
+                    "status": "active" if src_date else "inactive",
+                })
+
+            # 信息采集状态
+            fresh_hours = int(os.environ.get('NEWS_FRESH_HOURS', '48'))
+            fresh_cutoff = (datetime.now() - timedelta(hours=fresh_hours)).strftime("%Y-%m-%d")
+            cursor.execute(
+                """
+                SELECT COUNT(*) as total FROM news
+                WHERE date(published_at) >= date(?)
+                """,
+                (fresh_cutoff,),
+            )
+            fresh_48h = cursor.fetchone()["total"]
+
+            cursor.execute("SELECT COUNT(*) as total FROM news")
+            total_news = cursor.fetchone()["total"]
+
+            # 知识采集状态
+            week_cutoff = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+            cursor.execute(
+                """
+                SELECT COUNT(*) as total FROM knowledge
+                WHERE date(created_at) >= date(?)
+                """,
+                (week_cutoff,),
+            )
+            knowledge_week = cursor.fetchone()["total"]
+
+            cursor.execute("SELECT COUNT(*) as total FROM knowledge")
+            total_knowledge = cursor.fetchone()["total"]
+
+            # 微信公众号状态
+            wechat_cookie_warning = False
+            try:
+                from wechat_exporter_client import exporter_status
+                exporter = exporter_status()
+                wechat_cookie_warning = (
+                    exporter.get("configured")
+                    and not exporter.get("ok")
+                )
+            except Exception:
+                pass
+
+        # 查询 pending_feedback 数量
+        cursor.execute(
+            "SELECT COUNT(*) as cnt FROM human_feedback WHERE status = 'pending'"
+        )
+        pending_feedback = (cursor.fetchone() or {}).get("cnt", 0)
+
+        # 查询 info.active_sources（活跃信息源数量）
+        from database import get_source_latest_dates
+        cursor.execute(
+            "SELECT COUNT(*) as cnt FROM news_sources WHERE status = 'active' AND source_type IN ('web', 'wechat')"
+        )
+        active_sources = (cursor.fetchone() or {}).get("cnt", 0)
+
+        # 最近一次流水线运行时间
+        latest_run = None
+        try:
+            cursor.execute(
+                "SELECT started_at, status FROM pipeline_runs ORDER BY id DESC LIMIT 1"
+            )
+            run_row = cursor.fetchone()
+            if run_row:
+                latest_run = {
+                    "started_at": run_row["started_at"],
+                    "status": run_row["status"],
+                }
+        except Exception:
+            pass
+
+        # 价格源OK判定：有数据且所有活跃源都有最新数据
+        price_ok = price_count > 0 and all(
+            s["status"] == "active" for s in price_sources
+        )
+        # 信息OK判定：有48h内容且cookie未过期
+        info_ok = fresh_48h > 0 and not wechat_cookie_warning
+        # 知识OK判定：有知识条目
+        knowledge_ok = total_knowledge > 0
+
+        return {
+            "price": {
+                "ok": price_ok,
+                "count": price_count,
+                "latest_date": latest_date,
+                "sources": len(price_sources),
+            },
+            "info": {
+                "ok": info_ok,
+                "article_count_48h": fresh_48h,
+                "active_sources": active_sources,
+                "latest_run": latest_run,
+            },
+            "knowledge": {
+                "ok": knowledge_ok,
+                "new_this_week": knowledge_week,
+            },
+            "pending_feedback": pending_feedback,
+            "wechat_cookie_expiring": wechat_cookie_warning,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取仪表盘状态失败: {e}")
+
+
+# ============== 微信公众号扫码登录 API ==============
+
+@app.get("/api/admin/wechat/qrcode")
+async def admin_wechat_qrcode(authorization: Optional[str] = Header(None)):
+    """返回微信公众号扫码登录URL"""
+    verify_admin_token(authorization)
+    base_url = os.getenv(
+        "WECHAT_EXPORTER_BASE_URL", "https://down.mptext.top"
+    ).strip().rstrip("/")
+    return {
+        "url": f"{base_url}/dashboard/account",
+        "baseUrl": base_url,
+    }
 
 
 if __name__ == "__main__":

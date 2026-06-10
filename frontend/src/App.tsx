@@ -17,10 +17,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ defa
 const AdminGuard = lazy(() => import('./pages/admin/AdminGuard').then(m => ({ default: m.AdminGuard })));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
-const SourceManagePage = lazy(() => import('./pages/admin/SourceManagePage').then(m => ({ default: m.SourceManagePage })));
 const DataCollectPage = lazy(() => import('./pages/admin/DataCollectPage').then(m => ({ default: m.DataCollectPage })));
 const SystemSettingsPage = lazy(() => import('./pages/admin/SystemSettingsPage').then(m => ({ default: m.SystemSettingsPage })));
-const KnowledgeManagePage = lazy(() => import('./pages/admin/KnowledgeManagePage').then(m => ({ default: m.KnowledgeManagePage })));
 
 // 加载骨架屏
 function PageSkeleton() {
@@ -64,10 +62,8 @@ function App() {
           }
         >
           <Route index element={<Suspense fallback={<PageSkeleton />}><AdminDashboardPage /></Suspense>} />
-          <Route path="sources" element={<Suspense fallback={<PageSkeleton />}><SourceManagePage /></Suspense>} />
           <Route path="collect" element={<Suspense fallback={<PageSkeleton />}><DataCollectPage /></Suspense>} />
           <Route path="settings" element={<Suspense fallback={<PageSkeleton />}><SystemSettingsPage /></Suspense>} />
-          <Route path="knowledge" element={<Suspense fallback={<PageSkeleton />}><KnowledgeManagePage /></Suspense>} />
         </Route>
       </Routes>
     </BrowserRouter>
