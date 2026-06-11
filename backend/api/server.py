@@ -310,6 +310,22 @@ def _upsert_env_local(values: Dict[str, str]) -> None:
     env_path.write_text("\n".join(next_lines).rstrip() + "\n", encoding="utf-8")
     for key, value in values.items():
         os.environ[key] = value
+    try:
+        import ai_service
+        if "AI_API_KEY" in values:
+            ai_service.AI_CONFIG["API_KEY"] = values["AI_API_KEY"]
+        if "AI_BASE_URL" in values:
+            ai_service.AI_CONFIG["BASE_URL"] = values["AI_BASE_URL"]
+        if "AI_MODEL" in values:
+            ai_service.AI_CONFIG["MODEL"] = values["AI_MODEL"]
+        if "AI_FALLBACK_API_KEY" in values:
+            ai_service.AI_FALLBACK_CONFIG["API_KEY"] = values["AI_FALLBACK_API_KEY"]
+        if "AI_FALLBACK_BASE_URL" in values:
+            ai_service.AI_FALLBACK_CONFIG["BASE_URL"] = values["AI_FALLBACK_BASE_URL"]
+        if "AI_FALLBACK_MODEL" in values:
+            ai_service.AI_FALLBACK_CONFIG["MODEL"] = values["AI_FALLBACK_MODEL"]
+    except Exception:
+        pass
 
 
 # ============== 数据模型 (统一格式) ==============
