@@ -60,7 +60,7 @@ def _configured_providers() -> list:
 
 def _litellm_model(provider: Dict[str, str]) -> str:
     model = provider["model"]
-    if provider.get("base_url") and "/" not in model:
+    if provider.get("base_url") and not model.startswith("openai/"):
         return f"openai/{model}"
     return model
 
@@ -111,7 +111,9 @@ def call_ai(prompt: str, system_prompt: str = "", temperature: float = None, max
             try:
                 import httpx
 
-                model = provider["model"].split("/", 1)[-1]
+                model = provider["model"]
+                if model.startswith("openai/"):
+                    model = model.split("/", 1)[1]
                 url = f"{provider['base_url'].rstrip('/')}/chat/completions"
                 headers = {
                     "Authorization": f"Bearer {provider['api_key']}",
