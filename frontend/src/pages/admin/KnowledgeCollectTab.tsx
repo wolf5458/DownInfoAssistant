@@ -15,16 +15,6 @@ interface KnowledgeItem {
   created_at: string;
 }
 
-interface PendingKnowledge {
-  id: number;
-  title: string;
-  content: string;
-  category: string;
-  relevanceScore?: number;
-  source: string;
-  created_at: string;
-}
-
 function handleUnauthorized(res: Response) {
   if (res.status !== 401) return false;
   localStorage.removeItem('admin_token');
@@ -35,12 +25,10 @@ function handleUnauthorized(res: Response) {
 
 export function KnowledgeCollectTab() {
   const [confirmedKnowledge, setConfirmedKnowledge] = useState<KnowledgeItem[]>([]);
-  const [pendingKnowledge, setPendingKnowledge] = useState<PendingKnowledge[]>([]);
   const [loading, setLoading] = useState(true);
   const [mechanismExpanded, setMechanismExpanded] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [actionSubmitting, setActionSubmitting] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Partial<KnowledgeItem>>({});
 
@@ -66,52 +54,6 @@ export function KnowledgeCollectTab() {
       console.error('加载知识数据失败:', e);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleConfirm = async (item: PendingKnowledge) => {
-    setActionSubmitting(item.id);
-    try {
-      await fetch('/api/admin/feedback', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          feedbackType: 'positive',
-          targetType: 'knowledge',
-          targetId: item.id,
-          reason: '人工确认入库',
-        }),
-      });
-      setPendingKnowledge((prev) => prev.filter((k) => k.id !== item.id));
-    } catch { /* ignore */ }
-    finally {
-      setActionSubmitting(null);
-    }
-  };
-
-  const handleReject = async (item: PendingKnowledge) => {
-    setActionSubmitting(item.id);
-    try {
-      await fetch('/api/admin/feedback', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          feedbackType: 'negative',
-          targetType: 'knowledge',
-          targetId: item.id,
-          reason: '人工拒绝入库',
-        }),
-      });
-      setPendingKnowledge((prev) => prev.filter((k) => k.id !== item.id));
-    } catch { /* ignore */ }
-    finally {
-      setActionSubmitting(null);
     }
   };
 

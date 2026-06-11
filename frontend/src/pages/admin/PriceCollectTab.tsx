@@ -4,13 +4,6 @@ import { useEffect, useState } from 'react';
 import { ProgressBar } from '../../components/admin/ProgressBar';
 import { cn } from '../../utils';
 
-interface PriceSource {
-  key: string;
-  label: string;
-  latestDate: string;
-  status: string;
-}
-
 interface ScheduleItem {
   key: string;
   label: string;

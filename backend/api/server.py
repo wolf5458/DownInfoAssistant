@@ -1670,6 +1670,7 @@ async def admin_batch_import_knowledge(
         "total": len(items),
         "errors": errors,
     }
+@app.get("/api/health")
 async def health_check():
     """健康检查"""
     result = {

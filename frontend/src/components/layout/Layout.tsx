@@ -1,4 +1,6 @@
 import { Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { MobileTabBar } from './MobileTabBar';
@@ -8,6 +10,17 @@ import { cn } from '../../utils';
 export function Layout() {
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const sidebarMobileOpen = useUIStore((state) => state.sidebarMobileOpen);
+  const setSidebarMobileOpen = useUIStore((state) => state.setSidebarMobileOpen);
+  const location = useLocation();
+
+  useEffect(() => {
+    setSidebarMobileOpen(false);
+  }, [location.pathname, setSidebarMobileOpen]);
+
+  useEffect(() => {
+    document.body.classList.toggle('mobile-nav-open', sidebarMobileOpen);
+    return () => document.body.classList.remove('mobile-nav-open');
+  }, [sidebarMobileOpen]);
 
   return (
     <div className="min-h-screen bg-bg">
@@ -33,13 +46,13 @@ export function Layout() {
       </main>
 
       {/* Mobile Bottom Tab Bar */}
-      <MobileTabBar />
+      {!sidebarMobileOpen && <MobileTabBar />}
 
       {/* Mobile Sidebar Overlay */}
       {sidebarMobileOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 max-lg:block hidden animate-fade-in"
-          onClick={() => useUIStore.getState().setSidebarMobileOpen(false)}
+          className="fixed inset-x-0 top-[56px] bottom-0 bg-black/45 z-40 max-lg:block hidden animate-fade-in"
+          onClick={() => setSidebarMobileOpen(false)}
         />
       )}
     </div>

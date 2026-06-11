@@ -106,18 +106,18 @@ export function Sidebar() {
   return (
     <nav
       className={cn(
-        'fixed top-[56px] left-0 bottom-0 bg-surface border-r border-border overflow-y-auto transition-all duration-normal z-40',
+        'fixed top-[56px] left-0 bottom-0 bg-surface border-r border-border overflow-y-auto transition-all duration-normal z-50',
         sidebarCollapsed ? 'w-[64px]' : 'w-[240px]',
         // Mobile: hidden by default, shown when sidebarMobileOpen
-        'max-lg:translate-x-0',
-        !sidebarMobileOpen && 'max-lg:-translate-x-full max-lg:w-[240px] max-lg:pointer-events-none',
-        sidebarMobileOpen && 'max-lg:pointer-events-auto'
+        'max-lg:w-[280px] max-lg:max-w-[82vw]',
+        !sidebarMobileOpen && 'max-lg:-translate-x-full max-lg:pointer-events-none',
+        sidebarMobileOpen && 'max-lg:translate-x-0 max-lg:pointer-events-auto'
       )}
     >
       <div className="p-4 space-y-6">
         {navItems.map((section) => (
           <div key={section.section}>
-            {!sidebarCollapsed && (
+            {(!sidebarCollapsed || sidebarMobileOpen) && (
               <div className="text-xs font-semibold text-text-muted uppercase tracking-wider px-3 mb-2">
                 {section.section}
               </div>
@@ -137,7 +137,7 @@ export function Sidebar() {
                   }
                 >
                   {icons[item.icon]}
-                  {!sidebarCollapsed && (
+                  {(!sidebarCollapsed || sidebarMobileOpen) && (
                     <>
                       <span className="flex-1">{item.label}</span>
                       {item.badge && (

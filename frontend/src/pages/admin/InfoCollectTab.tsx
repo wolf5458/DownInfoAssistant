@@ -76,7 +76,7 @@ export function InfoCollectTab() {
   const [contentActions, setContentActions] = useState<Record<string, string>>({});
   const [collectTask, setCollectTask] = useState<CollectTask | null>(null);
   const [polling, setPolling] = useState(false);
-  const [verifyingLogin, setVerifyingLogin] = useState(false);
+  const [, setVerifyingLogin] = useState(false);
   const [loginVerified, setLoginVerified] = useState<'pending' | 'success' | 'failed' | null>(null);
 
   // 信息源新增表单
@@ -222,7 +222,7 @@ export function InfoCollectTab() {
   };
 
   // 一键智能维护
-  const triggerMaintenance = async (type: 'smart') => {
+  const triggerMaintenance = async () => {
     setMaintenanceStatus('正在执行智能维护：补齐精选源 → 发现候选源 → 自动评估 → 优胜劣汰...');
     setMaintenanceResult(null);
     try {
@@ -435,7 +435,7 @@ export function InfoCollectTab() {
 
         <div className="flex flex-wrap gap-2 mb-4">
           <button
-            onClick={() => triggerMaintenance('smart')}
+            onClick={triggerMaintenance}
             disabled={!!maintenanceStatus}
             className="px-4 py-2 bg-primary text-white rounded-md text-sm font-medium hover:bg-primary-dark transition-fast disabled:opacity-50 flex items-center gap-2"
           >

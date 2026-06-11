@@ -79,6 +79,10 @@ body {
   overflow-x: hidden;
 }
 
+body.mobile-nav-open {
+  overflow: hidden;
+}
+
 /* Box sizing reset - 不设置 padding/margin，让 Tailwind 控制 */
 *,
 *::before,
