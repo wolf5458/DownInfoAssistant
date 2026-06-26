@@ -13,11 +13,14 @@ git pull --ff-only
 "${VENV_DIR}/bin/pip" install -r backend/requirements.txt
 
 cd frontend
+export PATH="${HOME}/.local/npm/bin:${PATH}"
+npm config set registry "${NPM_REGISTRY:-https://registry.npmmirror.com}" >/dev/null
 if ! command -v pnpm >/dev/null 2>&1; then
   npm install -g pnpm
 fi
-pnpm install --frozen-lockfile
-pnpm run build
+PNPM_BIN="$(command -v pnpm)"
+"${PNPM_BIN}" install --frozen-lockfile
+"${PNPM_BIN}" run build
 cd "${APP_DIR}"
 
 "${VENV_DIR}/bin/python" backend/database.py
