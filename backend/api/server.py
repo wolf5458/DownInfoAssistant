@@ -4,6 +4,7 @@
 import base64
 from fastapi import FastAPI, HTTPException, Query, Depends, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Any, Callable, Optional, List, Dict
 from datetime import datetime, timedelta
@@ -79,10 +80,76 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Site-Auth-Required"],
 )
 
 # 数据目录配置（JSON 备份）
 DATA_DIR = _BACKEND_DIR / "data"
+
+# ============== 站点访问口令 ==============
+
+SITE_ACCESS_KEY = os.getenv("SITE_ACCESS_KEY", "").strip()
+SITE_ACCESS_HINT = os.getenv("SITE_ACCESS_HINT", "获取访问口令，请联系 Ming 管理员").strip()
+SITE_ACCESS_TOKEN_TTL_HOURS = int(os.getenv("SITE_ACCESS_TOKEN_TTL_HOURS", "168"))
+SITE_ACCESS_TOKEN_SECRET = os.getenv("SITE_ACCESS_TOKEN_SECRET") or hashlib.sha256(
+    f"downinfo-site:{SITE_ACCESS_KEY or os.getenv('ADMIN_PASSWORD', 'disabled')}".encode("utf-8")
+).hexdigest()
+
+
+def _sign_site_token(payload: str) -> str:
+    return hmac.new(
+        SITE_ACCESS_TOKEN_SECRET.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _create_site_token() -> tuple[str, datetime]:
+    issued_at = datetime.now()
+    payload = f"{int(issued_at.timestamp())}:{secrets.token_urlsafe(12)}"
+    encoded = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("utf-8").rstrip("=")
+    return f"{encoded}.{_sign_site_token(payload)}", issued_at + timedelta(hours=SITE_ACCESS_TOKEN_TTL_HOURS)
+
+
+def _verify_site_token(token: str) -> bool:
+    try:
+        encoded, signature = token.split(".", 1)
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8")
+        expected = _sign_site_token(payload)
+        if not hmac.compare_digest(signature, expected):
+            return False
+        issued_at = datetime.fromtimestamp(int(payload.split(":", 1)[0]))
+        return datetime.now() - issued_at <= timedelta(hours=SITE_ACCESS_TOKEN_TTL_HOURS)
+    except Exception:
+        return False
+
+
+def _site_auth_error() -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "需要站点访问口令"},
+        headers={"X-Site-Auth-Required": "1"},
+    )
+
+
+@app.middleware("http")
+async def site_access_middleware(request: Request, call_next):
+    if not SITE_ACCESS_KEY:
+        return await call_next(request)
+
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
+    path = request.url.path
+    public_paths = {"/api/site-auth/status", "/api/site-auth/login", "/api/health"}
+    if path.startswith("/api/") and path not in public_paths:
+        token = (request.headers.get("X-Site-Access-Token") or "").strip()
+        if not token or not _verify_site_token(token):
+            return _site_auth_error()
+
+    return await call_next(request)
+
 
 # ============== 管理员认证 ==============
 
@@ -151,6 +218,37 @@ def verify_admin_token(authorization: Optional[str] = Header(None)) -> bool:
 
 class LoginRequest(BaseModel):
     password: str
+
+
+class SiteAccessLoginRequest(BaseModel):
+    accessKey: str
+
+
+@app.get("/api/site-auth/status")
+async def site_auth_status():
+    """返回站点访问口令开关状态。"""
+    return {
+        "enabled": bool(SITE_ACCESS_KEY),
+        "hint": SITE_ACCESS_HINT or "获取访问口令，请联系 Ming 管理员",
+    }
+
+
+@app.post("/api/site-auth/login")
+async def site_auth_login(request: SiteAccessLoginRequest):
+    """校验站点访问口令并签发短期 token。"""
+    if not SITE_ACCESS_KEY:
+        return {"token": "", "expiresAt": None, "enabled": False}
+
+    provided_key = (request.accessKey or "").strip()
+    if not provided_key or not hmac.compare_digest(provided_key, SITE_ACCESS_KEY):
+        raise HTTPException(status_code=401, detail="访问口令错误")
+
+    token, expires_at = _create_site_token()
+    return {
+        "token": token,
+        "expiresAt": expires_at.isoformat(timespec="seconds"),
+        "enabled": True,
+    }
 
 
 class WechatUrlEnqueueRequest(BaseModel):

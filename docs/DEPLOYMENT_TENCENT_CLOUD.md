@@ -38,6 +38,9 @@ AI_BASE_URL=https://chatapi.stepfun.com/chatapi/v1
 AI_MODEL=step-3.5-flash
 AI_API_KEY=替换为生产新 Key
 ADMIN_PASSWORD=替换为强密码
+SITE_ACCESS_KEY=替换为站点访问口令
+SITE_ACCESS_HINT=获取访问口令，请联系 Ming 管理员
+SITE_ACCESS_TOKEN_TTL_HOURS=168
 
 PRICE_OUTLIER_DAY_CHANGE_THRESHOLD=12
 PRICE_MISSING_SOURCE_FALLBACK_DAYS=1
@@ -142,15 +145,18 @@ server {
 
 ```bash
 curl http://127.0.0.1:8000/api/health
-curl http://127.0.0.1:8000/api/prices/latest
-curl http://127.0.0.1:8000/api/news?limit=5
-curl http://127.0.0.1:8000/api/information/health?hours=48
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/site-auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"accessKey":"替换为站点访问口令"}' | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))')
+curl -H "X-Site-Access-Token: $TOKEN" http://127.0.0.1:8000/api/prices/latest
+curl -H "X-Site-Access-Token: $TOKEN" 'http://127.0.0.1:8000/api/news?limit=5'
+curl -H "X-Site-Access-Token: $TOKEN" 'http://127.0.0.1:8000/api/information/health?hours=48'
 ```
 
 仓库也提供了脚本化检查：
 
 ```bash
-BASE_URL=http://127.0.0.1:8000 ./scripts/healthcheck.sh
+SITE_ACCESS_KEY=替换为站点访问口令 BASE_URL=http://127.0.0.1:8000 ./scripts/healthcheck.sh
 ```
 
 管理后台状态应能看到：
