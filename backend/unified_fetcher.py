@@ -77,6 +77,13 @@ def get_effective_date_for_source(source: str, source_date: str, today: str = No
     return constrain_date_to_today(source_date, today)
 
 
+def choose_source_date(requested_date: str, source_date: str) -> str:
+    """Use the source's latest available date when the requested date has no data yet."""
+    if not source_date:
+        return requested_date
+    return source_date if source_date < requested_date else requested_date
+
+
 # ═══════════════════════════════════════════════════════════════
 # 羽绒金网采集
 # ═══════════════════════════════════════════════════════════════
@@ -86,11 +93,16 @@ def fetch_cn_down(date: str) -> DailyPriceSnapshot:
     try:
         import cn_down_fetcher as cnd
 
+        source_date = cnd.last_data_date()
+        effective_date = choose_source_date(date, source_date)
+        if effective_date != date:
+            print(f"  [cn_down] 请求日期 {date} 无发布数据，使用源站最新日期 {effective_date}")
+
         # 获取标准列表
         standards = cnd.get_standards()
         if not standards:
             print("  [cn_down] 无标准数据")
-            return DailyPriceSnapshot(date=date, sources=["cn_down"])
+            return DailyPriceSnapshot(date=effective_date, sources=["cn_down"])
 
         # 构建标准映射
         std_map = {}
@@ -119,8 +131,8 @@ def fetch_cn_down(date: str) -> DailyPriceSnapshot:
                 pass
 
         # 获取价格数据
-        raw_data = cnd.fetch_one_day(standards, date)
-        snapshot = DailyPriceSnapshot(date=date, sources=["cn_down"])
+        raw_data = cnd.fetch_one_day(standards, effective_date)
+        snapshot = DailyPriceSnapshot(date=effective_date, sources=["cn_down"])
 
         # 转换为统一格式
         for std_id, categories in raw_data.get("price_data", {}).items():
@@ -133,7 +145,7 @@ def fetch_cn_down(date: str) -> DailyPriceSnapshot:
                     continue
                 for item in items:
                     try:
-                        entry = CNDownConverter.convert(item, standard, date)
+                        entry = CNDownConverter.convert(item, standard, effective_date)
                         snapshot.entries[entry.sku] = entry
                     except Exception as e:
                         print(f"  [cn_down] 转换失败: {e}")
@@ -156,7 +168,8 @@ def fetch_cfd(date: str) -> DailyPriceSnapshot:
         import cfd_fetcher as cfd
 
         raw_data = cfd.fetch_latest()
-        snapshot = DailyPriceSnapshot(date=date, sources=["cfd"])
+        effective_date = constrain_date_to_today(raw_data.get("update_date", date), date)
+        snapshot = DailyPriceSnapshot(date=effective_date, sources=["cfd"])
 
         # cfd 数据已包含 unified 格式，需要转换 SKU
         for key, item in raw_data.get("unified", {}).items():
@@ -182,7 +195,7 @@ def fetch_cfd(date: str) -> DailyPriceSnapshot:
                     unit_price=item.get("unitPrice", 0),
                     seven_day_fluctuation=item.get("sevenDayFluctuation", 0),
                     compared_last_year=item.get("comparedLastYear", 0),
-                    date=date,
+                    date=constrain_date_to_today(item.get("updateDate", effective_date), date),
                     source="cfd",
                 )
                 snapshot.entries[sku] = entry

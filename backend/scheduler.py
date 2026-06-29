@@ -24,17 +24,17 @@ SCHEDULE_CONFIG_FILE = Path(__file__).parent / "data" / "schedule_config.json"
 DEFAULT_SOURCE_SCHEDULES = {
     "cn_down": {
         "enabled": True,
-        "cron": "0 9 * * 1-5",       # 工作日 09:00
+        "cron": "0 9 * * mon-fri",   # 工作日 09:00
         "description": "每日 09:00（工作日）— 羽绒金网日更",
     },
     "cfd": {
         "enabled": True,
-        "cron": "30 9 * * 1",        # 每周一 09:30
+        "cron": "30 9 * * mon",      # 每周一 09:30
         "description": "每周一 09:30 — 中国羽绒信息网周更",
     },
     "downmall": {
         "enabled": True,
-        "cron": "30 9 * * 1",        # 每周一 09:30
+        "cron": "30 9 * * mon",      # 每周一 09:30
         "description": "每周一 09:30 — 唐贸羽绒城周更（含原料）",
     },
     "golddown": {
@@ -44,12 +44,12 @@ DEFAULT_SOURCE_SCHEDULES = {
     },
     "knowledge_golddown": {
         "enabled": True,
-        "cron": "0 10 * * 1",        # 每周一 10:00
+        "cron": "0 10 * * mon",      # 每周一 10:00
         "description": "每周一 10:00 — 金绒网知识采集",
     },
     "knowledge_wechat": {
         "enabled": True,
-        "cron": "30 10 * * 1",       # 每周一 10:30
+        "cron": "30 10 * * mon",     # 每周一 10:30
         "description": "每周一 10:30 — 微信公众号知识采集",
     },
 }
@@ -59,6 +59,27 @@ DEFAULT_SCHEDULE = {
     "sources": DEFAULT_SOURCE_SCHEDULES,
     "last_run": None,
 }
+
+
+def _migrate_legacy_weekday_crons(cfg: dict) -> bool:
+    """APScheduler uses Monday=0 for numeric weekdays; migrate old UI labels to names."""
+    legacy_map = {
+        "cn_down": {"0 9 * * 1-5": "0 9 * * mon-fri"},
+        "cfd": {"30 9 * * 1": "30 9 * * mon"},
+        "downmall": {"30 9 * * 1": "30 9 * * mon"},
+        "knowledge_golddown": {"0 10 * * 1": "0 10 * * mon"},
+        "knowledge_wechat": {"30 10 * * 1": "30 10 * * mon"},
+    }
+    changed = False
+    for src, replacements in legacy_map.items():
+        src_cfg = cfg.get("sources", {}).get(src)
+        if not isinstance(src_cfg, dict):
+            continue
+        cron = src_cfg.get("cron", "")
+        if cron in replacements:
+            src_cfg["cron"] = replacements[cron]
+            changed = True
+    return changed
 
 
 def load_schedule_config() -> dict:
@@ -75,6 +96,8 @@ def load_schedule_config() -> dict:
                         merged["sources"][src] = src_cfg
                     else:
                         merged["sources"][src] = {**src_cfg, **merged["sources"][src]}
+            if _migrate_legacy_weekday_crons(merged):
+                save_schedule_config(merged)
             return merged
         except Exception as e:
             logger.error(f"加载调度配置失败: {e}")

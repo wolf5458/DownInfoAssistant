@@ -18,6 +18,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 SOURCE_NAME  = "cfd"
 SOURCE_LABEL = "中国羽绒信息网"
 BASE_URL = "https://www.cfd.com.cn/index.php?s=/Web/Market/platform.html"
+SOURCE_URL = "https://www.cfd.com.cn/index.php?s=/Web/Market/platform.html"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
