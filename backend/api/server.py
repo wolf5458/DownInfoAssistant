@@ -2824,7 +2824,7 @@ SOURCE_LABELS = {
     "cn_down": "羽绒金网",
     "cfd": "中国羽绒信息网",
     "downmall": "唐贸羽绒城",
-    "golddown": "金绒 Golddown 资讯",
+    "golddown": "行业信息实时流水线",
     "knowledge_golddown": "金绒 Golddown 知识",
     "knowledge_wechat": "微信公众号知识",
 }

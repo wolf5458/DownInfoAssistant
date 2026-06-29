@@ -40,7 +40,7 @@ DEFAULT_SOURCE_SCHEDULES = {
     "golddown": {
         "enabled": True,
         "cron": "0 */2 * * *",       # 每 2 小时
-        "description": "每 2 小时 — 金绒网资讯快讯（高频更新）",
+        "description": "每 2 小时 — 行业信息实时流水线",
     },
     "knowledge_golddown": {
         "enabled": True,
@@ -79,6 +79,10 @@ def _migrate_legacy_weekday_crons(cfg: dict) -> bool:
         if cron in replacements:
             src_cfg["cron"] = replacements[cron]
             changed = True
+    golddown_cfg = cfg.get("sources", {}).get("golddown")
+    if isinstance(golddown_cfg, dict) and "金绒网资讯快讯" in golddown_cfg.get("description", ""):
+        golddown_cfg["description"] = DEFAULT_SOURCE_SCHEDULES["golddown"]["description"]
+        changed = True
     return changed
 
 
@@ -186,10 +190,13 @@ def _run_collection_job(source: str = ""):
                 raise RuntimeError(result.stderr[-500:] or "微信知识采集失败")
             logger.info(f"微信知识采集: {result.stdout[:200] if result.stdout else 'done'}")
         elif source == "golddown":
-            # 金绒网 RSS 已在 SEED_SOURCES 中注册，通过 information_collector 采集
-            from information_collector import collect_fresh_information
-            result = collect_fresh_information(hours=2, limit=50)
-            logger.info(f"金绒网采集完成: 新增 {len(result)} 条")
+            from realtime_pipeline import run_realtime_pipeline
+            result = run_realtime_pipeline(hours=int(os.getenv("NEWS_FRESH_HOURS", "48")))
+            logger.info(
+                "行业信息实时流水线完成: "
+                f"status={result.get('status')} inserted={result.get('inserted')} "
+                f"health={result.get('health', {}).get('status')}"
+            )
         elif source:
             # 价格数据采集
             import subprocess
