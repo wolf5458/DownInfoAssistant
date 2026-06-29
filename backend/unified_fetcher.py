@@ -431,7 +431,7 @@ def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None, save
                 if src_price.is_fallback:
                     continue
                 prices_to_save.append({
-                    'date': entry.date,
+                    'date': src_price.date or entry.date,
                     'sku': entry.sku,
                     'standard': entry.standard,
                     'featherType': entry.feather_type,
@@ -474,11 +474,11 @@ def save_unified_data(snapshot: DailyPriceSnapshot, output_dir: str = None, save
             for src_name, src_price in entry.source_prices.items():
                 if src_price.unit_price and src_price.unit_price > 0:
                     fluctuation = calculate_fluctuation_from_db(
-                        sku, src_name, src_price.unit_price, entry.date
+                        sku, src_name, src_price.unit_price, src_price.date or entry.date
                     )
                     if fluctuation != 0:
                         src_price.seven_day_fluctuation = fluctuation
-                        update_fluctuation(sku, src_name, entry.date, fluctuation)
+                        update_fluctuation(sku, src_name, src_price.date or entry.date, fluctuation)
                         updated_count += 1
 
             # 为我们的加权报价计算涨跌幅
